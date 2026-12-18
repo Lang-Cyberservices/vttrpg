@@ -8,7 +8,8 @@
 import { z } from 'zod';
 import type { CampaignRole } from './roles.js';
 import type { RollResult } from '@vttrpg/dice';
-import type { ActorDto, SystemStateDto } from './actors.js';
+import type { ActorDto } from './actors.js';
+import type { SystemStateDto } from './systems.js';
 import { FieldKeySchema, type SheetView } from './sheet.js';
 
 const Id = z.number().int().positive();
@@ -185,6 +186,9 @@ export const RollSchema = z.object({
   label: z.string().trim().max(200).optional(),
   visibility: z.enum(MESSAGE_VISIBILITIES).default('public'),
   recipients: z.array(Id).max(50).default([]),
+  /** Ficha de onde vêm os `@campo` da expressão (`1d20 + @for_mod`). */
+  actorId: Id.optional(),
+  tokenId: Id.optional(),
 });
 export type RollInput = z.input<typeof RollSchema>;
 

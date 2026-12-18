@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useLocalized } from '../../composables/localized.js';
 import {
   FIELD_TYPES,
   FIELD_VISIBILITIES,
@@ -14,6 +15,7 @@ import { useTableStore } from '../../stores/table.js';
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const table = useTableStore();
+const L = useLocalized();
 
 interface Row {
   uid: number;
@@ -30,10 +32,10 @@ interface Row {
 
 let uid = 0;
 const rows = ref<Row[]>(
-  (table.system?.config.fields ?? []).map((f) => ({
+  (table.system?.customFields ?? []).map((f) => ({
     uid: ++uid,
     key: f.key,
-    label: f.label,
+    label: L(f.label),
     type: f.type,
     group: f.group,
     visibility: f.visibility,

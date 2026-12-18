@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ACTOR_TYPES, type ActorDto, type ActorType } from '@vttrpg/shared';
+import type { ActorDto } from '@vttrpg/shared';
+import { useLocalized } from '../../composables/localized.js';
 import { uploadAsset } from '../../api/assets.js';
 import { useTableStore } from '../../stores/table.js';
 import SchemaEditor from './SchemaEditor.vue';
@@ -9,13 +10,28 @@ import SchemaEditor from './SchemaEditor.vue';
 const props = defineProps<{ campaignId: number; viewCenter: () => { x: number; y: number } }>();
 const { t } = useI18n();
 const table = useTableStore();
+const L = useLocalized();
 
 const error = ref('');
 const busy = ref(false);
 const query = ref('');
 const schemaOpen = ref(false);
 
-const canCreate = computed(() => !table.readOnly && table.me?.role !== 'observer');
+/** Tipos que a pessoa pode criar neste sistema (jogadores: os permitidos). */
+const creatableTypes = computed(() =>
+  (table.system?.actorTypes ?? []).filter((x) => table.isGm || x.playerCreatable),
+);
+const canCreate = computed(
+  () =>
+    !table.readOnly &&
+    table.me?.role !== 'observer' &&
+    creatableTypes.value.length > 0 &&
+    !table.system?.upgradeRequired,
+);
+const typeLabel = (type: string) => {
+  const def = table.actorType(type);
+  return def ? L(def.label) : type;
+};
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
   return q ? table.actors.filter((a) => a.name.toLowerCase().includes(q)) : table.actors;
@@ -34,7 +50,7 @@ async function run(fn: () => Promise<unknown>): Promise<void> {
 }
 
 // ---------- Novo ator ----------
-const draft = ref({ name: '', type: 'pc' as ActorType });
+const draft = ref({ name: '', type: '' });
 const draftFile = ref<File | null>(null);
 
 function create(): Promise<void> {
@@ -44,13 +60,18 @@ function create(): Promise<void> {
       : null;
     const actor = await table.createActor({
       name: draft.value.name,
-      type: table.isGm ? draft.value.type : 'pc',
+      type: draft.value.type || creatableTypes.value[0]?.id,
       imageAssetId,
     });
     draft.value.name = '';
     draftFile.value = null;
     table.openSheet({ kind: 'actor', id: actor.id });
   });
+}
+
+function saveSetting(key: string, value: string | number | boolean): Promise<void> {
+  if (typeof value === 'number' && !Number.isFinite(value)) return Promise.resolve();
+  return run(() => table.updateSystemSettings({ [key]: value }));
 }
 
 // ---------- Ações por ator ----------
@@ -112,7 +133,7 @@ function duplicate(): Promise<void> {
         :aria-label="t('game.actors.search')"
       />
       <button
-        v-if="table.isGm"
+        v-if="table.isGm && table.system?.customizable"
         type="button"
         class="secondary"
         :disabled="table.readOnly"
@@ -136,7 +157,7 @@ function duplicate(): Promise<void> {
           <span v-else class="avatar placeholder">{{ a.name.slice(0, 1) }}</span>
           <span class="name">{{ a.name }}</span>
         </button>
-        <span class="muted small">{{ t(`game.actors.types.${a.type}`) }}</span>
+        <span class="muted small">{{ typeLabel(a.type) }}</span>
         <span class="actions">
           <button
             v-if="canPlace(a)"
@@ -207,11 +228,12 @@ function duplicate(): Promise<void> {
           {{ t('game.actors.name') }}
           <input v-model="draft.name" maxlength="100" required />
         </label>
-        <label v-if="table.isGm">
+        <label v-if="creatableTypes.length > 1">
           {{ t('game.actors.type') }}
           <select v-model="draft.type">
-            <option v-for="x in ACTOR_TYPES" :key="x" :value="x">
-              {{ t(`game.actors.types.${x}`) }}
+            <option value="">{{ L(creatableTypes[0]!.label) }}</option>
+            <option v-for="x in creatableTypes.slice(1)" :key="x.id" :value="x.id">
+              {{ L(x.label) }}
             </option>
           </select>
         </label>
@@ -228,11 +250,46 @@ function duplicate(): Promise<void> {
     </details>
     <p v-if="!table.isGm && table.scene" class="muted small">{{ t('game.actors.placeHint') }}</p>
 
+    <details v-if="table.isGm && table.system?.settingsDef.length">
+      <summary>{{ t('game.system.settings') }}</summary>
+      <div class="stack">
+        <label v-for="def in table.system.settingsDef" :key="def.key" class="setting">
+          <input
+            v-if="def.type === 'boolean'"
+            type="checkbox"
+            :checked="table.system.settings[def.key] === true"
+            :disabled="table.readOnly || busy"
+            @change="saveSetting(def.key, ($event.target as HTMLInputElement).checked)"
+          />
+          <span class="grow">{{ L(def.label) }}</span>
+          <input
+            v-if="def.type === 'number'"
+            type="number"
+            :value="table.system.settings[def.key]"
+            :disabled="table.readOnly || busy"
+            @change="saveSetting(def.key, ($event.target as HTMLInputElement).valueAsNumber)"
+          />
+          <input
+            v-else-if="def.type === 'text'"
+            :value="String(table.system.settings[def.key] ?? '')"
+            :disabled="table.readOnly || busy"
+            @change="saveSetting(def.key, ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+      </div>
+    </details>
+
     <SchemaEditor v-if="schemaOpen" @close="schemaOpen = false" />
   </div>
 </template>
 
 <style scoped>
+.setting {
+  display: flex !important;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .actors {
   padding: 0.5rem 0.9rem 1rem;
   display: grid;

@@ -75,7 +75,7 @@ describe('atores e fichas', () => {
   it('campanha nova vem com a ficha padrão', async () => {
     const join = await ok(aliceS, 'campaign:join', { campaignId });
     expect(join.system.systemId).toBe('simple');
-    expect(join.system.config.fields.map((f: any) => f.key)).toContain('pv');
+    expect(join.system.customFields.map((f: any) => f.key)).toContain('pv');
     expect(join.actors).toEqual([]);
     systemVersion = join.system.version;
   });
@@ -94,10 +94,10 @@ describe('atores e fichas', () => {
     const aliceGot = nextEvent(aliceS, 'system:updated');
     const saved = await ok(gmS, 'system:update', { version: systemVersion, config });
     systemVersion = saved.version;
-    expect(saved.config.fields).toHaveLength(5);
+    expect(saved.customFields).toHaveLength(5);
     // Jogadores não recebem a definição de campos só do mestre.
     const forAlice = (await aliceGot).system;
-    expect(forAlice.config.fields.map((f: any) => f.key)).not.toContain('segredo');
+    expect(forAlice.customFields.map((f: any) => f.key)).not.toContain('segredo');
 
     expect(await ack(gmS, 'system:update', { version: 1, config })).toMatchObject({
       ok: false,

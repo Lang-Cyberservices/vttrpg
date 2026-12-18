@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { TOKEN_LAYERS, type TokenLayer } from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
+import { useLocalized } from '../../composables/localized.js';
 import { useTableStore } from '../../stores/table.js';
 
 const props = defineProps<{ campaignId: number; viewCenter: () => { x: number; y: number } }>();
@@ -12,9 +13,12 @@ const table = useTableStore();
 const error = ref('');
 const busy = ref(false);
 const players = computed(() => table.members.filter((m) => m.role !== 'observer'));
-const resources = computed(
-  () => table.system?.config.fields.filter((f) => f.type === 'resource') ?? [],
-);
+const L = useLocalized();
+/** Barras possíveis: recursos do tipo do ator escolhido para o token. */
+const resources = computed(() => {
+  const actor = edit.value.actorId ? table.actorsById.get(edit.value.actorId) : undefined;
+  return table.actorType(actor?.type)?.fields.filter((f) => f.type === 'resource') ?? [];
+});
 
 async function run(fn: () => Promise<unknown>): Promise<void> {
   error.value = '';
@@ -206,14 +210,18 @@ function openSheet(): void {
                 {{ t('game.tokens.bar1') }}
                 <select v-model="edit.bar1">
                   <option :value="null">{{ t('common.none') }}</option>
-                  <option v-for="f in resources" :key="f.key" :value="f.key">{{ f.label }}</option>
+                  <option v-for="f in resources" :key="f.key" :value="f.key">
+                    {{ L(f.label) }}
+                  </option>
                 </select>
               </label>
               <label>
                 {{ t('game.tokens.bar2') }}
                 <select v-model="edit.bar2">
                   <option :value="null">{{ t('common.none') }}</option>
-                  <option v-for="f in resources" :key="f.key" :value="f.key">{{ f.label }}</option>
+                  <option v-for="f in resources" :key="f.key" :value="f.key">
+                    {{ L(f.label) }}
+                  </option>
                 </select>
               </label>
             </div>

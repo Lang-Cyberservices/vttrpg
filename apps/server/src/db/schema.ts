@@ -22,7 +22,7 @@ import {
   type FogState,
   type OwnershipLevel,
   type SheetValues,
-  type SystemConfig,
+  type CampaignSystemConfig,
 } from '@vttrpg/shared';
 import type { RollResult } from '@vttrpg/dice';
 
@@ -63,6 +63,8 @@ export const campaigns = mysqlTable(
       .references(() => users.id),
     /** Identificador do sistema de RPG (RN-011/RN-020), ex.: "simple", "srd5". */
     systemId: varchar('system_id', { length: 64 }).notNull().default('simple'),
+    /** Versão do sistema que a campanha usa; outra major exige confirmação (RN-025). */
+    systemVersion: varchar('system_version', { length: 32 }),
     /** RN-013: ativa, arquivada ou fechada para novos participantes. */
     status: mysqlEnum('status', ['active', 'archived', 'locked']).notNull().default('active'),
     /** RN-014: configurações próprias da campanha. */
@@ -175,17 +177,23 @@ export const scenes = mysqlTable(
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
 
 /**
- * Configuração do sistema de RPG da campanha. No sistema "Simples" (M2) é o
- * schema de ficha definido pelo mestre; ausente = ficha padrão.
+ * Personalização de um sistema numa campanha: configurações (RN-021) e, em
+ * sistemas personalizáveis como o "Simples", os campos definidos pelo mestre.
+ * Uma linha por sistema: trocar de sistema e voltar não perde nada.
  */
-export const systemConfigs = mysqlTable('system_configs', {
-  campaignId: fk('campaign_id')
-    .primaryKey()
-    .references(() => campaigns.id, { onDelete: 'cascade' }),
-  config: json('config').$type<SystemConfig>().notNull(),
-  version: version(),
-  updatedAt: updatedAt(),
-});
+export const systemConfigs = mysqlTable(
+  'system_configs',
+  {
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    systemId: varchar('system_id', { length: 64 }).notNull().default('simple'),
+    config: json('config').$type<CampaignSystemConfig>().notNull(),
+    version: version(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.systemId] })],
+);
 
 /** Atores (RN-030..038): personagens, NPCs e criaturas, independentes de tokens. */
 export const actors = mysqlTable(

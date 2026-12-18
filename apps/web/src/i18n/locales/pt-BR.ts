@@ -179,10 +179,33 @@ export default {
       search: 'Buscar',
       levels: { none: 'Nenhuma', limited: 'Limitada', observer: 'Observador', owner: 'Dono' },
     },
+    system: {
+      title: 'Sistema de RPG',
+      version: 'versão {v}',
+      settings: 'Configurações do sistema',
+      attribution: 'Licença e atribuição',
+      unavailable: 'Sistema indisponível:',
+      missing: "O sistema '{id}' não está instalado neste servidor: a ficha fica só para leitura.",
+      upgradeRequired:
+        'O sistema foi atualizado de {from} para {to}, uma versão que pode não ser compatível. As fichas ficam só para leitura até o mestre confirmar.',
+      upgradeHintGm: 'Confirme na página da campanha.',
+      applyUpgrade: 'Confirmar atualização',
+      confirmUpgrade: 'Usar a nova versão do sistema nesta campanha?',
+      switchTo: 'Trocar para',
+      check: 'Conferir',
+      switch: 'Trocar sistema',
+      confirmSwitch:
+        'Trocar o sistema da campanha? Valores que o sistema novo não usa ficam guardados e voltam se você trocar de volta.',
+      actorsByType: 'Atores por tipo:',
+      mapType: "Atores do tipo '{type}' passam a ser",
+      unknownFields:
+        '{n} campo(s) com valores guardados não existem no sistema novo (os valores ficam guardados).',
+    },
     sheet: {
       tabs: { sheet: 'Ficha', config: 'Ator', history: 'Histórico' },
       unlinked: 'Token não vinculado: estes valores valem só para este token.',
       max: 'máx.',
+      unknownType: 'Este tipo de ator não existe no sistema da campanha.',
       derived: 'Calculado: {formula}',
       noFields: 'A ficha ainda não tem campos.',
       hidden: 'Você só vê parte desta ficha.',

@@ -39,8 +39,10 @@ export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 export const CreateCampaignSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(5000).optional(),
+  /** Sistema de RPG instalado (RN-011); padrão "simple". */
+  systemId: z.string().min(1).max(41).default('simple'),
 });
-export type CreateCampaignInput = z.infer<typeof CreateCampaignSchema>;
+export type CreateCampaignInput = z.input<typeof CreateCampaignSchema>;
 
 export const UpdateCampaignSchema = z.object({
   version: z.number().int().positive(),
@@ -56,6 +58,8 @@ export interface CampaignSummaryDto {
   description: string | null;
   status: CampaignStatus;
   systemId: string;
+  /** Versão do sistema que a campanha usa (null em campanhas antigas). */
+  systemVersion: string | null;
   ownerId: number;
   myRole: (typeof CAMPAIGN_ROLES)[number];
   version: number;

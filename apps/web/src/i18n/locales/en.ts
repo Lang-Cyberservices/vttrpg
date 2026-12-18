@@ -181,10 +181,33 @@ const en: typeof ptBR = {
       search: 'Search',
       levels: { none: 'None', limited: 'Limited', observer: 'Observer', owner: 'Owner' },
     },
+    system: {
+      title: 'Game system',
+      version: 'version {v}',
+      settings: 'System settings',
+      attribution: 'License and attribution',
+      unavailable: 'System unavailable:',
+      missing: "The system '{id}' isn't installed on this server: sheets are read-only.",
+      upgradeRequired:
+        'The system was updated from {from} to {to}, which may not be compatible. Sheets are read-only until the GM confirms.',
+      upgradeHintGm: 'Confirm it on the campaign page.',
+      applyUpgrade: 'Confirm update',
+      confirmUpgrade: 'Use the new system version in this campaign?',
+      switchTo: 'Switch to',
+      check: 'Check',
+      switch: 'Switch system',
+      confirmSwitch:
+        "Switch the campaign's system? Values the new system doesn't use are kept and come back if you switch back.",
+      actorsByType: 'Actors by type:',
+      mapType: "Actors of type '{type}' become",
+      unknownFields:
+        '{n} field(s) with stored values do not exist in the new system (the values are kept).',
+    },
     sheet: {
       tabs: { sheet: 'Sheet', config: 'Actor', history: 'History' },
       unlinked: 'Unlinked token: these values apply to this token only.',
       max: 'max',
+      unknownType: "This actor type doesn't exist in the campaign's system.",
       derived: 'Computed: {formula}',
       noFields: 'The sheet has no fields yet.',
       hidden: 'You only see part of this sheet.',

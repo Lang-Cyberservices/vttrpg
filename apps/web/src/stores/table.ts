@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { io, type Socket } from 'socket.io-client';
+import { i18n } from '../i18n/index.js';
 import {
   canEditToken,
   type ActorDto,
@@ -8,6 +9,8 @@ import {
   type ChangeLogEntryDto,
   type CreateActorInput,
   type DuplicateActorInput,
+  type ActorTypeView,
+  type RunActionResultDto,
   type SheetValue,
   type SheetValues,
   type SystemConfig,
@@ -68,6 +71,8 @@ export const useTableStore = defineStore('table', () => {
   const actors = ref<ActorDto[]>([]);
   /** Fichas abertas na tela (janelas flutuantes). */
   const openSheets = ref<SheetTarget[]>([]);
+  /** Visibilidade das rolagens (chat e ações da ficha). */
+  const rollVisibility = ref<MessageVisibility>('public');
 
   // Ouvintes de efêmeros (o renderer do mapa se inscreve).
   const pingListeners = new Set<(p: PingEvent) => void>();
@@ -500,15 +505,57 @@ export const useTableStore = defineStore('table', () => {
     );
   }
 
+  /**
+   * Ficha de onde vêm os `@campo` de uma rolagem do chat: o token
+   * selecionado, senão o primeiro personagem de que a pessoa é dona.
+   */
+  function rollSource(): { actorId?: number; tokenId?: number } {
+    const tk = selectedToken.value;
+    if (tk?.actorId) return { tokenId: tk.id };
+    const own = actors.value.find((a) => a.myLevel === 'owner' && a.createdBy === me.value?.userId);
+    return own ? { actorId: own.id } : {};
+  }
+
   async function roll(
     expression: string,
     visibility: MessageVisibility,
     label?: string,
     recipients: number[] = [],
+    source?: { actorId?: number; tokenId?: number },
   ): Promise<void> {
+    const ref = source ?? (expression.includes('@') ? rollSource() : {});
     addMessage(
-      await request<ChatMessageDto>('roll', { expression, visibility, label, recipients }),
+      await request<ChatMessageDto>('roll', { expression, visibility, label, recipients, ...ref }),
     );
+  }
+
+  /** Executa uma ação declarativa da ficha; o resultado chega pelo chat. */
+  async function runAction(target: SheetTarget, actionId: string): Promise<RunActionResultDto> {
+    const v = rollVisibility.value;
+    return request<RunActionResultDto>('action:run', {
+      ...(target.kind === 'actor' ? { actorId: target.id } : { tokenId: target.id }),
+      actionId,
+      visibility: v === 'whisper' ? 'gm' : v,
+      locale: i18n.global.locale.value,
+    });
+  }
+
+  /** Tipo de ator do sistema da campanha. */
+  function actorType(type: string | undefined): ActorTypeView | undefined {
+    return type ? system.value?.actorTypes.find((x) => x.id === type) : undefined;
+  }
+
+  /** Tipo de ator por trás de um token (o ator precisa estar visível). */
+  function tokenActorType(token: TokenDto): ActorTypeView | undefined {
+    return token.actorId ? actorType(actorsById.value.get(token.actorId)?.type) : undefined;
+  }
+
+  async function updateSystemSettings(settings: Record<string, SheetValue>): Promise<void> {
+    if (!system.value) return;
+    system.value = await request<SystemStateDto>('system:settings', {
+      version: system.value.version,
+      settings,
+    });
   }
 
   async function loadOlderMessages(): Promise<void> {
@@ -572,6 +619,11 @@ export const useTableStore = defineStore('table', () => {
     updateSheet,
     actorHistory,
     updateSystem,
+    updateSystemSettings,
+    runAction,
+    actorType,
+    tokenActorType,
+    rollVisibility,
     placeActor,
     isGm,
     readOnly,

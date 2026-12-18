@@ -3,6 +3,7 @@ import type { SessionStore } from './auth/sessions.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import type { Storage } from './storage/storage.js';
+import type { SystemRegistry } from './systems/registry.js';
 
 /**
  * Avisos das rotas HTTP para quem está conectado em tempo real. Fica opcional
@@ -11,6 +12,8 @@ import type { Storage } from './storage/storage.js';
 export interface RealtimeNotifier {
   /** Papel mudou, entrou ou saiu alguém: ajusta as salas e avisa a mesa. */
   membershipChanged(campaignId: number, userId: number): Promise<void>;
+  /** Sistema ou configuração do sistema da campanha mudou: todos recarregam. */
+  systemChanged(campaignId: number): Promise<void>;
   campaignChanged(campaign: {
     id: number;
     name: string;
@@ -26,5 +29,6 @@ export interface AppContext {
   redis: Redis;
   sessions: SessionStore;
   storage: Storage;
+  systems: SystemRegistry;
   realtime?: RealtimeNotifier;
 }

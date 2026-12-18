@@ -5,7 +5,7 @@ import { Redis } from 'ioredis';
 import { Server } from 'socket.io';
 import { SESSION_COOKIE } from '../auth/sessions.js';
 import type { AppContext } from '../context.js';
-import { users } from '../db/schema.js';
+import { campaigns, users } from '../db/schema.js';
 import { readCookie } from '../http/cookies.js';
 import { getRole } from '../services/membership.js';
 import { presenceList, registerCampaignHandlers } from './campaign-handlers.js';
@@ -13,7 +13,9 @@ import { registerChatHandlers } from './chat-handlers.js';
 import type { Kit } from './kit.js';
 import { registerSceneHandlers } from './scene-handlers.js';
 import { registerTokenHandlers } from './token-handlers.js';
+import { registerActionHandlers } from './action-handlers.js';
 import { registerActorHandlers } from './actor-handlers.js';
+import { emitSystemUpdated } from './emit.js';
 import { rooms, type IoServer } from './types.js';
 
 /**
@@ -75,6 +77,12 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
         members: await presenceList(kit, campaignId),
       });
     },
+    async systemChanged(campaignId) {
+      const campaign = await ctx.db.query.campaigns.findFirst({
+        where: eq(campaigns.id, campaignId),
+      });
+      if (campaign) await emitSystemUpdated(kit, campaign);
+    },
     campaignChanged(c) {
       io.to(rooms.campaign(c.id)).emit('campaign:updated', {
         name: c.name,
@@ -89,6 +97,7 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
     registerSceneHandlers(kit, socket);
     registerTokenHandlers(kit, socket);
     registerActorHandlers(kit, socket);
+    registerActionHandlers(kit, socket);
     registerChatHandlers(kit, socket);
   });
 

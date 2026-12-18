@@ -15,6 +15,7 @@ import {
 } from '../services/actors.js';
 import type { TokenRow } from '../services/dto.js';
 import type { CampaignRow } from '../services/membership.js';
+import { loadCampaignSystem, systemFor } from '../services/systems.js';
 import type { Kit } from './kit.js';
 import { rooms } from './types.js';
 
@@ -59,8 +60,7 @@ export async function emitTokenChange(
   sc?: SheetContext,
   viewers?: ViewerSockets[],
 ): Promise<void> {
-  const ctx =
-    sc ?? (await loadSheetContext(kit.ctx.db, campaign.id, [before?.actorId, after?.actorId]));
+  const ctx = sc ?? (await loadSheetContext(kit.ctx, campaign, [before?.actorId, after?.actorId]));
   for (const { viewer, socketIds } of viewers ?? (await campaignViewers(kit, campaign.id))) {
     if (!canSeeScene(sceneId, campaign.activeSceneId, viewer)) continue;
     const visibleBefore = !!before && canSeeToken(before, viewer);
@@ -112,4 +112,15 @@ export async function emitUnlinkedTokens(
   if (rows.length === 0) return;
   const viewers = await campaignViewers(kit, campaign.id);
   for (const row of rows) await emitTokenChange(kit, campaign, row.sceneId, row, row, sc, viewers);
+}
+
+/**
+ * O sistema da campanha (ou a configuração dele) mudou: cada um recebe a
+ * visão que pode ter e recarrega atores e cena.
+ */
+export async function emitSystemUpdated(kit: Kit, campaign: CampaignRow): Promise<void> {
+  const system = await loadCampaignSystem(kit.ctx, campaign);
+  for (const { viewer, socketIds } of await campaignViewers(kit, campaign.id)) {
+    kit.io.to(socketIds).emit('system:updated', { system: systemFor(system.state, viewer) });
+  }
 }

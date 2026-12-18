@@ -1,0 +1,465 @@
+/**
+ * Sistemas de RPG como pacotes de dados (RN-020..026, spec-review §4).
+ *
+ * Cada sistema é uma pasta `systems/<id>/` com um `system.json` validado por
+ * `SystemManifestSchema`: identificação, compatibilidade com o núcleo,
+ * catálogo de campos, tipos de ator (com layout de ficha), tipos de item,
+ * ações declarativas e configurações da campanha. Nada de código executável.
+ */
+import { z } from 'zod';
+import { parseDice } from '@vttrpg/dice';
+import { formulaDependencies, parseFormula } from '@vttrpg/formula';
+import { LocalizedSchema, type Localized } from './i18n.js';
+import { OWNERSHIP_LEVELS, type OwnershipLevel } from './roles.js';
+import {
+  FieldDefSchema,
+  FieldKeySchema,
+  SystemConfigSchema,
+  sheetPaths,
+  type FieldDef,
+  type SheetValue,
+  type SystemConfig,
+} from './sheet.js';
+import { compareVersions, isValidRange, isValidVersion, parseVersion } from './semver.js';
+
+/** Versão do núcleo contra a qual os sistemas declaram compatibilidade (RN-025). */
+export const CORE_VERSION = '0.3.0';
+
+const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
+const SemverSchema = z.string().refine(isValidVersion, 'Versão inválida (use x.y.z)');
+const RangeSchema = z.string().refine(isValidRange, 'Faixa de versões inválida');
+const Formula = z.string().trim().min(1).max(500);
+
+// ---------- Ações declarativas (RN-102) ----------
+
+/**
+ * Passos de uma ação, executados em ordem no servidor:
+ * - roll: rola uma expressão de dados com `@campo` (ex.: `1d20 + @for_mod`);
+ *   o total fica em `_roll` para os passos seguintes.
+ * - modify: altera um valor numérico da própria ficha com uma fórmula
+ *   (`_roll`, campos e `_cfg.<config>`), com limites opcionais.
+ * - message: escreve no chat; `{caminho}` é trocado pelo valor (e `{name}`
+ *   pelo nome do ator).
+ */
+export const ActionStepSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('roll'), formula: Formula, label: LocalizedSchema.optional() }),
+  z.object({
+    type: z.literal('modify'),
+    path: z.string().max(80),
+    op: z.enum(['add', 'sub', 'set']),
+    value: Formula,
+    min: Formula.optional(),
+    max: Formula.optional(),
+  }),
+  z.object({ type: z.literal('message'), text: LocalizedSchema }),
+]);
+export type ActionStep = z.infer<typeof ActionStepSchema>;
+
+export const ActionDefSchema = z.object({
+  id: FieldKeySchema,
+  label: LocalizedSchema,
+  steps: z.array(ActionStepSchema).min(1).max(10),
+});
+export type ActionDef = z.infer<typeof ActionDefSchema>;
+
+// ---------- Layout declarativo da ficha (RN-031/RN-032) ----------
+
+/**
+ * Entrada de um grupo: a chave de um campo; ou um campo com um valor
+ * secundário (`sub`, ex.: o modificador ao lado do atributo) e uma ação ao
+ * clicar (`roll`); ou um botão de ação.
+ */
+export const SheetEntrySchema = z.union([
+  FieldKeySchema,
+  z.object({
+    field: FieldKeySchema,
+    /** Campo mostrado ao lado, menor (ex.: o modificador). */
+    sub: FieldKeySchema.optional(),
+    /** Ação executada ao clicar no rótulo. */
+    roll: FieldKeySchema.optional(),
+    /** Campo sim/não mostrado como caixa antes do rótulo (ex.: proficiência). */
+    toggle: FieldKeySchema.optional(),
+  }),
+  z.object({ action: FieldKeySchema }),
+]);
+export type SheetEntry = z.infer<typeof SheetEntrySchema>;
+
+export const SheetGroupSchema = z.object({
+  label: LocalizedSchema.optional(),
+  columns: z.number().int().min(1).max(4).default(1),
+  entries: z.array(SheetEntrySchema).min(1).max(60),
+});
+export type SheetGroup = z.infer<typeof SheetGroupSchema>;
+
+export const SheetLayoutSchema = z.object({
+  tabs: z
+    .array(
+      z.object({
+        id: FieldKeySchema,
+        label: LocalizedSchema,
+        groups: z.array(SheetGroupSchema).min(1).max(20),
+      }),
+    )
+    .min(1)
+    .max(12),
+});
+export type SheetLayout = z.infer<typeof SheetLayoutSchema>;
+
+// ---------- Manifesto (RN-021) ----------
+
+export const ActorTypeDefSchema = z.object({
+  id: FieldKeySchema,
+  label: LocalizedSchema,
+  /** Chaves do catálogo de campos usadas por este tipo. Ignorado em sistemas personalizáveis. */
+  fields: z.array(FieldKeySchema).default([]),
+  sheet: SheetLayoutSchema.optional(),
+  /** Ações disponíveis além das referenciadas no layout. */
+  actions: z.array(FieldKeySchema).default([]),
+  /** Tokens novos deste tipo nascem vinculados ao ator? */
+  defaultLink: z.boolean().default(false),
+  /** Posse padrão de atores novos deste tipo. */
+  defaultOwnership: z.enum(LEVELS).default('none'),
+  /** Jogadores podem criar atores deste tipo? */
+  playerCreatable: z.boolean().default(false),
+});
+export type ActorTypeDef = z.infer<typeof ActorTypeDefSchema>;
+
+export const ItemTypeDefSchema = z.object({
+  id: FieldKeySchema,
+  label: LocalizedSchema,
+  fields: z.array(FieldKeySchema).default([]),
+});
+
+export const SettingDefSchema = z.object({
+  key: FieldKeySchema,
+  label: LocalizedSchema,
+  type: z.enum(['number', 'boolean', 'text']),
+  default: z.union([z.number().finite(), z.boolean(), z.string().max(500)]),
+});
+export type SettingDef = z.infer<typeof SettingDefSchema>;
+
+const SystemIdSchema = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'Identificador inválido');
+
+export const SystemManifestSchema = z
+  .object({
+    id: SystemIdSchema,
+    name: LocalizedSchema,
+    description: LocalizedSchema.optional(),
+    author: z.string().trim().min(1).max(200),
+    version: SemverSchema,
+    /** Versão mínima compatível do núcleo; a major precisa ser a mesma. */
+    minPlatformVersion: SemverSchema,
+    license: z.string().max(100).optional(),
+    /** Texto de atribuição exigido pela licença do conteúdo. */
+    attribution: z.string().max(2000).optional(),
+    url: z.url().optional(),
+    dependencies: z
+      .array(z.object({ id: SystemIdSchema, version: RangeSchema }))
+      .max(20)
+      .default([]),
+    /** O mestre pode redefinir os campos por campanha (sistema "Simples"). */
+    customizableFields: z.boolean().default(false),
+    fields: z.array(FieldDefSchema).max(300),
+    actorTypes: z.array(ActorTypeDefSchema).min(1).max(20),
+    itemTypes: z.array(ItemTypeDefSchema).max(50).default([]),
+    actions: z.array(ActionDefSchema).max(300).default([]),
+    settings: z.array(SettingDefSchema).max(50).default([]),
+  })
+  .superRefine((m, ctx) => {
+    const issue = (path: PropertyKey[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message });
+    const dupes = (list: string[], path: string) => {
+      const seen = new Set<string>();
+      list.forEach((id, i) => {
+        if (seen.has(id)) issue([path, i], `Identificador repetido '${id}'`);
+        seen.add(id);
+      });
+    };
+    dupes(
+      m.actorTypes.map((t) => t.id),
+      'actorTypes',
+    );
+    dupes(
+      m.actions.map((a) => a.id),
+      'actions',
+    );
+    dupes(
+      m.settings.map((s) => s.key),
+      'settings',
+    );
+    dupes(
+      m.itemTypes.map((t) => t.id),
+      'itemTypes',
+    );
+
+    // O catálogo inteiro precisa ser coerente (chaves únicas, fórmulas válidas).
+    const catalog = SystemConfigSchema.safeParse({ fields: m.fields });
+    if (!catalog.success) {
+      for (const i of catalog.error.issues) issue(i.path, i.message);
+      return;
+    }
+    m.settings.forEach((s, i) => {
+      if (typeof s.default !== s.type) issue(['settings', i, 'default'], 'Tipo do valor padrão');
+    });
+    const fieldKeys = new Set(m.fields.map((f) => f.key));
+    const actionIds = new Set(m.actions.map((a) => a.id));
+
+    m.actorTypes.forEach((t, ti) => {
+      const typeFields = m.customizableFields
+        ? m.fields
+        : t.fields.map((k) => m.fields.find((f) => f.key === k));
+      t.fields.forEach((k, i) => {
+        if (!fieldKeys.has(k)) issue(['actorTypes', ti, 'fields', i], `Campo desconhecido '${k}'`);
+      });
+      if (typeFields.some((f) => !f)) return;
+      const cfg = { fields: typeFields as FieldDef[] };
+      // Derivados do tipo só podem depender de campos do próprio tipo.
+      const sub = SystemConfigSchema.safeParse(cfg);
+      if (!sub.success) {
+        for (const i of sub.error.issues) {
+          issue(['actorTypes', ti, 'fields'], `${String(i.path.join('.'))}: ${i.message}`);
+        }
+        return;
+      }
+      const keys = new Set(cfg.fields.map((f) => f.key));
+      const refs = layoutRefs(t.sheet);
+      for (const k of refs.fields) {
+        if (!keys.has(k)) issue(['actorTypes', ti, 'sheet'], `Campo '${k}' não pertence ao tipo`);
+      }
+      for (const a of [...refs.actions, ...t.actions]) {
+        if (!actionIds.has(a)) issue(['actorTypes', ti], `Ação desconhecida '${a}'`);
+      }
+      for (const id of new Set([...refs.actions, ...t.actions])) {
+        const action = m.actions.find((a) => a.id === id);
+        if (!action) continue;
+        for (const err of validateAction(action, sub.data, m.settings)) {
+          issue(['actorTypes', ti, 'actions'], `${id}: ${err}`);
+        }
+      }
+    });
+  });
+export type SystemManifest = z.output<typeof SystemManifestSchema>;
+
+function layoutRefs(layout: SheetLayout | undefined): { fields: string[]; actions: string[] } {
+  const fields: string[] = [];
+  const actions: string[] = [];
+  for (const tab of layout?.tabs ?? []) {
+    for (const g of tab.groups) {
+      for (const e of g.entries) {
+        if (typeof e === 'string') fields.push(e);
+        else if ('field' in e) {
+          fields.push(e.field);
+          if (e.sub) fields.push(e.sub);
+          if (e.toggle) fields.push(e.toggle);
+          if (e.roll) actions.push(e.roll);
+        } else actions.push(e.action);
+      }
+    }
+  }
+  return { fields, actions };
+}
+
+/** Caminhos numéricos que uma ação pode ler: campos do tipo, `_roll` e `_cfg.*`. */
+function actionScope(cfg: SystemConfig, settings: SettingDef[]): Set<string> {
+  const scope = new Set<string>(['_roll']);
+  for (const [path, info] of sheetPaths(cfg)) if (info.kind !== 'string') scope.add(path);
+  for (const s of settings) if (s.type !== 'text') scope.add(`_cfg.${s.key}`);
+  return scope;
+}
+
+/** Erros de uma ação no contexto de um tipo de ator (vazio = válida). */
+export function validateAction(
+  action: ActionDef,
+  cfg: SystemConfig,
+  settings: SettingDef[],
+): string[] {
+  const errors: string[] = [];
+  const scope = actionScope(cfg, settings);
+  const paths = sheetPaths(cfg);
+  const checkFormula = (src: string, what: string) => {
+    try {
+      const unknown = formulaDependencies(parseFormula(src)).find((d) => !scope.has(d));
+      if (unknown) errors.push(`${what}: referência desconhecida '${unknown}'`);
+    } catch (err) {
+      errors.push(`${what}: ${(err as Error).message}`);
+    }
+  };
+  action.steps.forEach((step, i) => {
+    const where = `passo ${i + 1}`;
+    if (step.type === 'roll') {
+      for (const ref of diceRefs(step.formula)) {
+        if (!scope.has(ref)) errors.push(`${where}: referência desconhecida '@${ref}'`);
+      }
+      try {
+        parseDice(substituteDiceRefs(step.formula, () => 1));
+      } catch (err) {
+        errors.push(`${where}: ${(err as Error).message}`);
+      }
+    } else if (step.type === 'modify') {
+      const info = paths.get(step.path);
+      if (!info || info.kind !== 'number' || info.derived) {
+        errors.push(`${where}: '${step.path}' não é um valor numérico editável`);
+      }
+      checkFormula(step.value, where);
+      if (step.min) checkFormula(step.min, `${where} (mínimo)`);
+      if (step.max) checkFormula(step.max, `${where} (máximo)`);
+    }
+  });
+  return errors;
+}
+
+// ---------- Referências em expressões de dados ----------
+
+const DICE_REF_RE = /@([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)/g;
+
+/** Caminhos `@x.y` usados numa expressão de dados. */
+export function diceRefs(expression: string): string[] {
+  return [...new Set([...expression.matchAll(DICE_REF_RE)].map((m) => m[1]!))];
+}
+
+export class UnknownRefError extends Error {
+  constructor(public readonly ref: string) {
+    super(`Referência desconhecida '@${ref}'`);
+    this.name = 'UnknownRefError';
+  }
+}
+
+/**
+ * Troca `@campo` pelo valor: inteiros não negativos entram puros (servem
+ * como faces, `1d@dado`), os demais entre parênteses (`1d20 + (-1)`).
+ */
+export function substituteDiceRefs(
+  expression: string,
+  resolve: (path: string) => number | undefined,
+): string {
+  return expression.replace(DICE_REF_RE, (_m, path: string) => {
+    const v = resolve(path);
+    if (v === undefined || !Number.isFinite(v)) throw new UnknownRefError(path);
+    return Number.isInteger(v) && v >= 0 ? String(v) : `(${v})`;
+  });
+}
+
+/** Troca `{caminho}` num texto pelo valor (ou deixa como está se não existir). */
+export function interpolate(
+  text: string,
+  resolve: (path: string) => SheetValue | undefined,
+): string {
+  return text.replace(/\{([A-Za-z_@][A-Za-z0-9_.]*)\}/g, (m, path: string) => {
+    const v = resolve(path);
+    return v === undefined ? m : String(v);
+  });
+}
+
+// ---------- Compatibilidade (RN-025) ----------
+
+/** O sistema roda nesta versão do núcleo? Mesma major e núcleo >= mínimo. */
+export function isPlatformCompatible(minPlatformVersion: string, core = CORE_VERSION): boolean {
+  const min = parseVersion(minPlatformVersion);
+  const cur = parseVersion(core);
+  if (!min || !cur) return false;
+  return min[0] === cur[0] && compareVersions(cur, min) >= 0;
+}
+
+/**
+ * Uma campanha criada com a versão `from` pode usar a `to` instalada sem
+ * confirmação do mestre? Só se for a mesma major (ou mesma minor em 0.x).
+ */
+export function isSafeUpgrade(from: string, to: string): boolean {
+  const a = parseVersion(from);
+  const b = parseVersion(to);
+  if (!a || !b) return false;
+  if (compareVersions(b, a) < 0) return false;
+  return a[0] === b[0] && (a[0] > 0 || a[1] === b[1]);
+}
+
+// ---------- Sistema resolvido para uma campanha ----------
+
+export interface ActorTypeView {
+  id: string;
+  label: Localized;
+  fields: FieldDef[];
+  sheet: SheetLayout | null;
+  actions: ActionDef[];
+  defaultLink: boolean;
+  defaultOwnership: OwnershipLevel;
+  playerCreatable: boolean;
+}
+
+export type SystemStatus = 'ok' | 'invalid' | 'incompatible' | 'missing-dependency';
+
+/** Resumo de um sistema instalado (lista de sistemas). */
+export interface SystemSummaryDto {
+  id: string;
+  name: Localized;
+  description: Localized | null;
+  author: string | null;
+  version: string | null;
+  minPlatformVersion: string | null;
+  license: string | null;
+  attribution: string | null;
+  status: SystemStatus;
+  errors: string[];
+  actorTypes: { id: string; label: Localized }[];
+}
+
+/** O que a mesa recebe sobre o sistema da campanha. */
+export interface SystemStateDto {
+  systemId: string;
+  name: Localized;
+  /** Versão instalada; null se o sistema não está disponível nesta instalação. */
+  systemVersion: string | null;
+  available: boolean;
+  customizable: boolean;
+  /** Campos definidos pelo mestre (sistemas personalizáveis). */
+  customFields: FieldDef[] | null;
+  actorTypes: ActorTypeView[];
+  settingsDef: SettingDef[];
+  settings: Record<string, SheetValue>;
+  /** Versão da configuração da campanha (escrita otimista). */
+  version: number;
+  /** A versão instalada é incompatível com a que a campanha usava (RN-025). */
+  upgradeRequired: { from: string; to: string } | null;
+}
+
+/** Personalização guardada por campanha e sistema. */
+export interface CampaignSystemConfig {
+  fields?: FieldDef[];
+  settings?: Record<string, SheetValue>;
+}
+
+/** Junta manifesto e personalização da campanha no que a ficha usa. */
+export function resolveSystem(
+  m: SystemManifest,
+  custom: CampaignSystemConfig | null,
+): {
+  actorTypes: ActorTypeView[];
+  settings: Record<string, SheetValue>;
+  customFields: FieldDef[] | null;
+} {
+  const customFields = m.customizableFields ? (custom?.fields ?? m.fields) : null;
+  const settings: Record<string, SheetValue> = {};
+  for (const s of m.settings) {
+    const v = custom?.settings?.[s.key];
+    settings[s.key] = typeof v === s.type ? v! : s.default;
+  }
+  const actorTypes = m.actorTypes.map((t): ActorTypeView => {
+    const refs = layoutRefs(t.sheet);
+    const actionIds = new Set([...refs.actions, ...t.actions]);
+    return {
+      id: t.id,
+      label: t.label,
+      fields: customFields ?? t.fields.map((k) => m.fields.find((f) => f.key === k)!),
+      sheet: m.customizableFields ? null : (t.sheet ?? null),
+      actions: m.actions.filter((a) => actionIds.has(a.id)),
+      defaultLink: t.defaultLink,
+      defaultOwnership: t.defaultOwnership,
+      playerCreatable: t.playerCreatable,
+    };
+  });
+  return { actorTypes, settings, customFields };
+}
+
+/** Recorta a visão de um tipo para jogadores: sem campos só do mestre. */
+export function actorTypeForPlayer(t: ActorTypeView): ActorTypeView {
+  return { ...t, fields: t.fields.filter((f) => f.visibility !== 'gm') };
+}

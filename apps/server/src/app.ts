@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './http/auth-routes.js';
 import { registerCampaignRoutes } from './http/campaign-routes.js';
 import { registerErrorHandler } from './http/errors.js';
 import { registerInviteRoutes } from './http/invite-routes.js';
+import { registerSystemRoutes } from './http/system-routes.js';
 import { registerHealthRoutes } from './routes/health.js';
 
 export const VERSION = '0.1.0';
@@ -36,6 +37,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerCampaignRoutes(app, ctx);
   registerInviteRoutes(app, ctx);
   registerAssetRoutes(app, ctx);
+  registerSystemRoutes(app, ctx);
 
   return app;
 }

@@ -6,16 +6,15 @@ import {
   RulerSchema,
   SendChatSchema,
   canSeeScene,
-  messageAccess,
   userColor,
-  type ChatMessageDto,
 } from '@vttrpg/shared';
-import { campaignMembers, chatMessages, users } from '../db/schema.js';
+import { campaignMembers } from '../db/schema.js';
 import { badRequest, notFound } from '../http/errors.js';
-import { toMessageDto, type MessageRow } from '../services/dto.js';
+import { expandRefs } from './action-handlers.js';
+import { publishMessage } from './chat-publish.js';
 import { handle, sceneAudience, type Kit, type Session } from './kit.js';
 import { loadScene } from './scene-handlers.js';
-import { rooms, type IoSocket } from './types.js';
+import type { IoSocket } from './types.js';
 
 export function registerChatHandlers(kit: Kit, socket: IoSocket): void {
   const { ctx, io } = kit;
@@ -31,31 +30,8 @@ export function registerChatHandlers(kit: Kit, socket: IoSocket): void {
     return unique;
   }
 
-  /**
-   * Grava e entrega a mensagem a cada participante conforme a visibilidade
-   * (RN-055). Cada pessoa recebe na sua sala pessoal só o que pode ver.
-   */
-  async function publish(s: Session, row: Omit<MessageRow, 'id' | 'createdAt'>) {
-    const [res] = await ctx.db.insert(chatMessages).values(row);
-    const msg = (await ctx.db.query.chatMessages.findFirst({
-      where: eq(chatMessages.id, res.insertId),
-    }))!;
-    const members = await ctx.db
-      .select({ userId: campaignMembers.userId, role: campaignMembers.role })
-      .from(campaignMembers)
-      .where(eq(campaignMembers.campaignId, s.campaign.id));
-    const author = (await ctx.db.query.users.findFirst({ where: eq(users.id, s.userId) }))!;
-
-    let mine: ChatMessageDto | null = null;
-    for (const member of members) {
-      const access = messageAccess(msg, member);
-      if (access === 'none') continue;
-      const dto = toMessageDto(msg, author.displayName, access);
-      if (member.userId === s.userId) mine = dto;
-      io.to(rooms.user(member.userId)).emit('chat:message', { message: dto });
-    }
-    return mine!;
-  }
+  const publish = (_s: Session, row: Parameters<typeof publishMessage>[1]) =>
+    publishMessage(kit, row);
 
   handle(
     kit,
@@ -89,9 +65,10 @@ export function registerChatHandlers(kit: Kit, socket: IoSocket): void {
     RollSchema,
     { needsCampaign: true, write: true },
     async (input, s) => {
+      const expression = await expandRefs(kit, s, input.expression, input);
       let result;
       try {
-        result = roll(input.expression);
+        result = roll(expression);
       } catch (err) {
         if (err instanceof DiceSyntaxError || err instanceof RangeError) {
           throw badRequest(err.message);

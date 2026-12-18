@@ -4,8 +4,6 @@
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import {
-  DEFAULT_SYSTEM_CONFIG,
-  SystemConfigSchema,
   canSeeField,
   computeSheet,
   effectiveOwnership,
@@ -18,60 +16,39 @@ import {
   type OwnershipLevel,
   type SheetView,
   type SystemConfig,
-  type SystemStateDto,
   type TokenDto,
   type Viewer,
 } from '@vttrpg/shared';
 import type { Database } from '../db/client.js';
-import { actorOwnership, actors, changeLog, systemConfigs } from '../db/schema.js';
+import type { AppContext } from '../context.js';
+import { actorOwnership, actors, changeLog } from '../db/schema.js';
 import { assetUrl } from '../http/asset-routes.js';
 import type { TokenRow } from './dto.js';
+import type { CampaignRow } from './membership.js';
+import { loadCampaignSystem, type CampaignSystem } from './systems.js';
 
 export type ActorRow = typeof actors.$inferSelect;
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
-
-// ---------- Sistema ----------
-
-export async function loadSystem(db: Database | Tx, campaignId: number): Promise<SystemStateDto> {
-  const row = await db.query.systemConfigs.findFirst({
-    where: eq(systemConfigs.campaignId, campaignId),
-  });
-  if (!row) return { systemId: 'simple', config: DEFAULT_SYSTEM_CONFIG, version: 1 };
-  // Reaplica defaults do schema (campos novos com default) sem confiar cegamente no banco.
-  const parsed = SystemConfigSchema.safeParse(row.config);
-  return {
-    systemId: 'simple',
-    config: parsed.success ? parsed.data : DEFAULT_SYSTEM_CONFIG,
-    version: row.version,
-  };
-}
-
-/** O que cada um recebe do schema: jogadores não veem campos só do mestre. */
-export function systemFor(system: SystemStateDto, viewer: Viewer): SystemStateDto {
-  if (viewer.role === 'gm') return system;
-  return {
-    ...system,
-    config: { fields: system.config.fields.filter((f) => f.visibility !== 'gm') },
-  };
-}
 
 // ---------- Contexto de projeção ----------
 
 /** Tudo o que é preciso para projetar atores e tokens de uma campanha. */
 export interface SheetContext {
-  cfg: SystemConfig;
+  system: CampaignSystem;
   actors: Map<number, ActorRow>;
   /** actorId -> (userId -> nível concedido) */
   grants: Map<number, Map<number, OwnershipLevel>>;
 }
 
 export async function loadSheetContext(
-  db: Database | Tx,
-  campaignId: number,
+  app: AppContext,
+  campaign: CampaignRow,
   actorIds?: (number | null | undefined)[],
+  db: Database | Tx = app.db,
 ): Promise<SheetContext> {
+  const campaignId = campaign.id;
   const ids = actorIds ? [...new Set(actorIds.filter((x): x is number => !!x))] : undefined;
-  const { config: cfg } = await loadSystem(db, campaignId);
+  const system = await loadCampaignSystem(app, campaign, db);
   const rows =
     ids && ids.length === 0
       ? []
@@ -96,7 +73,7 @@ export async function loadSheetContext(
       m.set(o.userId, o.level);
     }
   }
-  return { cfg, actors: new Map(rows.map((r) => [r.id, r])), grants };
+  return { system, actors: new Map(rows.map((r) => [r.id, r])), grants };
 }
 
 export function actorLevel(
@@ -115,7 +92,8 @@ export function toActorDto(sc: SheetContext, actor: ActorRow, viewer: Viewer): A
   const level = actorLevel(sc, actor.id, viewer);
   const isGm = viewer.role === 'gm';
   if (!isGm && level === 'none') return null;
-  const sheet = projectSheet(sc.cfg, computeSheet(sc.cfg, actor.data), level, isGm);
+  const cfg = sc.system.cfgFor(actor.type);
+  const sheet = projectSheet(cfg, computeSheet(cfg, actor.data), level, isGm);
   const grants = sc.grants.get(actor.id);
   return {
     id: actor.id,
@@ -142,8 +120,9 @@ function tokenSheet(sc: SheetContext, row: TokenRow, viewer: Viewer): SheetView 
   const actor = sc.actors.get(row.actorId);
   if (!actor) return null;
   const level = actorLevel(sc, actor.id, viewer);
-  const view = computeSheet(sc.cfg, { ...actor.data, ...row.delta });
-  return projectSheet(sc.cfg, view, level, viewer.role === 'gm');
+  const cfg = sc.system.cfgFor(actor.type);
+  const view = computeSheet(cfg, { ...actor.data, ...row.delta });
+  return projectSheet(cfg, view, level, viewer.role === 'gm');
 }
 
 export function toTokenDto(row: TokenRow, sc: SheetContext, viewer: Viewer): TokenDto {

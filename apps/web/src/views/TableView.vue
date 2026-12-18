@@ -169,6 +169,13 @@ function viewCenter() {
         </p>
         <p v-if="table.readOnly" class="banner">{{ t('game.archived') }}</p>
         <p v-if="table.viewingInactive" class="banner warn">{{ t('game.viewingInactive') }}</p>
+        <p v-if="table.system && !table.system.available" class="banner error">
+          {{ t('game.system.missing', { id: table.system.systemId }) }}
+        </p>
+        <p v-else-if="table.system?.upgradeRequired" class="banner warn">
+          {{ t('game.system.upgradeRequired', table.system.upgradeRequired) }}
+          {{ table.isGm ? t('game.system.upgradeHintGm') : '' }}
+        </p>
         <p v-if="noticeText" class="banner warn">{{ noticeText }}</p>
       </div>
 

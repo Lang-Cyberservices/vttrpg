@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ChatMessageDto, MessageVisibility } from '@vttrpg/shared';
+import type { ChatMessageDto } from '@vttrpg/shared';
 import { parseChatCommand } from '../../game/chat-command.js';
 import { useTableStore } from '../../stores/table.js';
 
@@ -9,7 +9,6 @@ const { t, d } = useI18n();
 const table = useTableStore();
 
 const input = ref('');
-const rollVisibility = ref<MessageVisibility>('public');
 const error = ref('');
 const busy = ref(false);
 const log = ref<HTMLElement | null>(null);
@@ -38,7 +37,7 @@ async function submit(): Promise<void> {
   if (busy.value) return;
   error.value = '';
   const sent = input.value;
-  const cmd = parseChatCommand(sent, others.value, rollVisibility.value);
+  const cmd = parseChatCommand(sent, others.value, table.rollVisibility);
   if (cmd.kind === 'error') {
     if (cmd.reason === 'unknownRecipient')
       error.value = t('game.chat.unknownRecipient', { name: cmd.name });
@@ -110,7 +109,7 @@ function tagOf(m: ChatMessageDto): string | null {
       <div class="row">
         <label class="small muted grow">
           {{ t('game.chat.rollVisibility') }}
-          <select v-model="rollVisibility" :disabled="table.readOnly">
+          <select v-model="table.rollVisibility" :disabled="table.readOnly">
             <option value="public">{{ t('game.chat.visibility.public') }}</option>
             <option value="gm">{{ t('game.chat.visibility.gm') }}</option>
             <option value="blind">{{ t('game.chat.visibility.blind') }}</option>

@@ -12,6 +12,7 @@ import {
   type MemberDto,
 } from '@vttrpg/shared';
 import { ApiError, errorMessage, http } from '../api/http.js';
+import SystemSection from '../components/campaign/SystemSection.vue';
 import { useAuthStore } from '../stores/auth.js';
 
 const props = defineProps<{ id: number }>();
@@ -255,5 +256,11 @@ async function copy(invite: InviteDto): Promise<void> {
         </form>
       </section>
     </template>
+    <SystemSection
+      v-if="campaign"
+      :key="`${campaign.systemId}-${campaign.version}`"
+      :campaign="campaign"
+      @changed="load"
+    />
   </template>
 </template>

@@ -8,16 +8,15 @@ import {
   SheetUpdateSchema,
   UpdateActorSchema,
   UpdateSystemSchema,
-  applySheetChanges,
-  canSeeField,
+  UpdateSystemSettingsSchema,
   canSeeScene,
   canSeeToken,
   defaultSheetValues,
-  sheetPaths,
   validateSheetChanges,
   type ActorDto,
   type ChangeDto,
   type ChangeLogEntryDto,
+  type SheetValue,
   type SystemStateDto,
   type TokenDto,
 } from '@vttrpg/shared';
@@ -37,14 +36,24 @@ import {
   META_PATHS,
   actorLevel,
   loadSheetContext,
-  loadSystem,
   logChanges,
   projectHistory,
-  systemFor,
   toActorDto,
-  toTokenDto,
 } from '../services/actors.js';
-import { campaignViewers, emitActorChange, emitTokenChange, emitUnlinkedTokens } from './emit.js';
+import {
+  assertSystemWritable,
+  loadCampaignConfig,
+  loadCampaignSystem,
+  systemFor,
+} from '../services/systems.js';
+import { assertWritablePaths, loadSheetTarget, writeSheet } from './sheet-target.js';
+import {
+  campaignViewers,
+  emitActorChange,
+  emitSystemUpdated,
+  emitTokenChange,
+  emitUnlinkedTokens,
+} from './emit.js';
 import { handle, type Kit, type Session } from './kit.js';
 import { loadScene } from './scene-handlers.js';
 import type { IoSocket } from './types.js';
@@ -53,7 +62,7 @@ const Id = z.number().int().positive();
 
 /** Lista de atores visíveis para o espectador (posse limitada ou mais). */
 export async function listActors(kit: Kit, s: Session): Promise<ActorDto[]> {
-  const sc = await loadSheetContext(kit.ctx.db, s.campaign.id);
+  const sc = await loadSheetContext(kit.ctx, s.campaign);
   const viewer = { userId: s.userId, role: s.role };
   return [...sc.actors.values()]
     .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
@@ -62,7 +71,7 @@ export async function listActors(kit: Kit, s: Session): Promise<ActorDto[]> {
 }
 
 export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
-  const { ctx, io } = kit;
+  const { ctx } = kit;
   const viewerOf = (s: Session) => ({ userId: s.userId, role: s.role });
 
   async function assertAsset(s: Session, assetId: number | null | undefined) {
@@ -75,21 +84,21 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
 
   /** Carrega o ator garantindo que é da campanha e visível; 404 caso contrário. */
   async function loadActor(s: Session, actorId: number) {
-    const sc = await loadSheetContext(ctx.db, s.campaign.id, [actorId]);
+    const sc = await loadSheetContext(ctx, s.campaign, [actorId]);
     const actor = sc.actors.get(actorId);
     const level = actorLevel(sc, actorId, viewerOf(s));
     if (!actor || (s.role !== 'gm' && level === 'none')) throw notFound('Ator não encontrado');
     return { sc, actor, level };
   }
 
-  const reloadCtx = (s: Session, actorId: number) =>
-    loadSheetContext(ctx.db, s.campaign.id, [actorId]);
+  const reloadCtx = (s: Session, actorId: number) => loadSheetContext(ctx, s.campaign, [actorId]);
 
   handle(kit, socket, 'actor:list', z.object({}), { needsCampaign: true }, async (_i, s) =>
     listActors(kit, s),
   );
 
-  // Jogadores criam os próprios personagens (critério do M2); quem cria é dono.
+  // Jogadores criam os próprios personagens (critério do M2) nos tipos que o
+  // sistema permite; quem cria é dono.
   handle(
     kit,
     socket,
@@ -99,16 +108,25 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
     async (input, s): Promise<ActorDto> => {
       if (s.role === 'observer') throw forbidden('Observadores não criam atores');
       await assertAsset(s, input.imageAssetId);
-      const { config } = await loadSystem(ctx.db, s.campaign.id);
+      const system = await loadCampaignSystem(ctx, s.campaign);
+      assertSystemWritable(system);
+      const gm = s.role === 'gm';
+      const allowedTypes = system.state.actorTypes.filter((t) => gm || t.playerCreatable);
+      const type = input.type ? allowedTypes.find((t) => t.id === input.type) : allowedTypes[0];
+      if (!type) {
+        throw input.type && system.actorType(input.type)
+          ? forbidden('Jogadores não criam atores deste tipo')
+          : badRequest(`Tipo de ator desconhecido neste sistema`);
+      }
       const id = await ctx.db.transaction(async (tx) => {
         const [res] = await tx.insert(actors).values({
           campaignId: s.campaign.id,
           name: input.name,
-          type: input.type,
+          type: type.id,
           imageAssetId: input.imageAssetId,
-          // PJs aparecem para o grupo (nome e campos "limitados"); NPCs ficam ocultos.
-          defaultOwnership: input.type === 'pc' ? 'limited' : 'none',
-          data: defaultSheetValues(config),
+          // O sistema decide: PJs aparecem para o grupo; criaturas ficam ocultas.
+          defaultOwnership: type.defaultOwnership,
+          data: defaultSheetValues({ fields: type.fields }),
           createdBy: s.userId,
         });
         if (s.role !== 'gm') {
@@ -140,6 +158,9 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
           fields.every((f) => (OWNER_ACTOR_FIELDS as readonly string[]).includes(f)));
       if (!allowed) throw forbidden('Você não pode alterar este ator');
       await assertAsset(s, input.patch.imageAssetId);
+      if (input.patch.type !== undefined && !before.system.actorType(input.patch.type)) {
+        throw badRequest('Tipo de ator desconhecido neste sistema');
+      }
 
       const { ownership, ...columns } = input.patch;
       if (ownership) {
@@ -221,7 +242,7 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
       // RN-037: os tokens continuam na cena, só perdem o vínculo (FK set null).
       if (linked.length) {
         const viewers = await campaignViewers(kit, s.campaign.id);
-        const empty = await loadSheetContext(ctx.db, s.campaign.id, []);
+        const empty = await loadSheetContext(ctx, s.campaign, []);
         const after = await ctx.db
           .select()
           .from(tokens)
@@ -248,7 +269,7 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
     { needsCampaign: true, write: true, gmOnly: true },
     async (input, s): Promise<ActorDto> => {
       const { sc, actor } = await loadActor(s, input.id);
-      const { config } = await loadSystem(ctx.db, s.campaign.id);
+      const config = sc.system.cfgFor(actor.type);
       const id = await ctx.db.transaction(async (tx) => {
         const [res] = await tx.insert(actors).values({
           campaignId: s.campaign.id,
@@ -286,92 +307,18 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
     SheetUpdateSchema,
     { needsCampaign: true, write: true },
     async (input, s): Promise<{ actor?: ActorDto; token?: TokenDto }> => {
-      const viewer = viewerOf(s);
-      const { config } = await loadSystem(ctx.db, s.campaign.id);
-
-      let actorId = input.actorId;
-      let tokenId: number | undefined;
-      if (input.tokenId) {
-        const row = await ctx.db.query.tokens.findFirst({ where: eq(tokens.id, input.tokenId) });
-        if (!row) throw notFound('Token não encontrado');
-        const scene = await loadScene(kit, s.campaign.id, row.sceneId);
-        if (!canSeeScene(scene.id, s.campaign.activeSceneId, viewer) || !canSeeToken(row, viewer)) {
-          throw notFound('Token não encontrado');
-        }
-        if (!row.actorId) throw badRequest('Este token não representa um ator');
-        actorId = row.actorId;
-        // Token vinculado edita o próprio ator.
-        if (!row.actorLink) tokenId = row.id;
-      }
-
-      const { level, sc: before } = await loadActor(s, actorId!);
-      if (level !== 'owner') throw forbidden('Só donos editam a ficha');
-
+      const target = await loadSheetTarget(kit, s, input);
+      if (target.level !== 'owner') throw forbidden('Só donos editam a ficha');
+      assertSystemWritable(target.sc.system);
       let changes: ReturnType<typeof validateSheetChanges>;
       try {
-        changes = validateSheetChanges(config, input.changes, { allowNull: !!tokenId });
+        changes = validateSheetChanges(target.cfg, input.changes, { allowNull: !!target.token });
       } catch (err) {
         if (err instanceof SheetError) throw badRequest(err.message, { path: err.path });
         throw err;
       }
-      // Ninguém escreve num campo que não pode ver (ex.: anotações só do mestre).
-      const paths = sheetPaths(config);
-      for (const path of Object.keys(changes)) {
-        const field = paths.get(path)!.field;
-        if (!canSeeField(field.visibility, level, s.role === 'gm')) {
-          throw forbidden(`Você não pode alterar '${path}'`);
-        }
-      }
-
-      if (tokenId) {
-        const result = await ctx.db.transaction(async (tx) => {
-          const [row] = await tx.select().from(tokens).where(eq(tokens.id, tokenId)).for('update');
-          if (!row) throw notFound('Token não encontrado');
-          const { values, changed } = applySheetChanges(row.delta, changes);
-          await tx
-            .update(tokens)
-            .set({ delta: values, version: sql`${tokens.version} + 1` })
-            .where(eq(tokens.id, tokenId));
-          await logChanges(tx, {
-            campaignId: s.campaign.id,
-            entity: 'token',
-            entityId: tokenId,
-            userId: s.userId,
-            changes: changed,
-          });
-          return { before: row, after: { ...row, delta: values, version: row.version + 1 } };
-        });
-        await emitTokenChange(
-          kit,
-          s.campaign,
-          result.after.sceneId,
-          result.before,
-          result.after,
-          before,
-        );
-        return { token: toTokenDto(result.after, before, viewer) };
-      }
-
-      await ctx.db.transaction(async (tx) => {
-        const [row] = await tx.select().from(actors).where(eq(actors.id, actorId!)).for('update');
-        if (!row) throw notFound('Ator não encontrado');
-        const { values, changed } = applySheetChanges(row.data, changes);
-        await tx
-          .update(actors)
-          .set({ data: values, version: sql`${actors.version} + 1` })
-          .where(eq(actors.id, actorId!));
-        await logChanges(tx, {
-          campaignId: s.campaign.id,
-          entity: 'actor',
-          entityId: actorId!,
-          userId: s.userId,
-          changes: changed,
-        });
-      });
-      const after = await reloadCtx(s, actorId!);
-      await emitActorChange(kit, s.campaign.id, actorId!, before, after);
-      await emitUnlinkedTokens(kit, s.campaign, actorId!, after);
-      return { actor: toActorDto(after, after.actors.get(actorId!)!, viewer)! };
+      assertWritablePaths(target, s, Object.keys(changes));
+      return writeSheet(kit, s, target, changes);
     },
   );
 
@@ -397,7 +344,7 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
         entityId = row.id;
         actorId = row.actorId;
       }
-      const { sc, level } = await loadActor(s, actorId);
+      const { sc, level, actor } = await loadActor(s, actorId);
       const rows = await ctx.db
         .select({ e: changeLog, userName: users.displayName })
         .from(changeLog)
@@ -421,16 +368,56 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
         changes: e.changes,
         createdAt: e.createdAt.toISOString(),
       }));
-      return projectHistory(sc.cfg, entries, level, s.role === 'gm');
+      return projectHistory(sc.system.cfgFor(actor.type), entries, level, s.role === 'gm');
     },
   );
 
-  // ---------- Schema da ficha (sistema "Simples") ----------
+  // ---------- Sistema da campanha ----------
 
   handle(kit, socket, 'system:get', z.object({}), { needsCampaign: true }, async (_i, s) =>
-    systemFor(await loadSystem(ctx.db, s.campaign.id), viewerOf(s)),
+    systemFor((await loadCampaignSystem(ctx, s.campaign)).state, viewerOf(s)),
   );
 
+  /** Grava a personalização do sistema atual (escrita otimista pela versão). */
+  async function saveCampaignConfig(
+    s: Session,
+    expected: number,
+    change: (cfg: { fields?: unknown; settings?: Record<string, SheetValue> }) => object,
+  ): Promise<SystemStateDto> {
+    const campaignId = s.campaign.id;
+    const systemId = s.campaign.systemId;
+    const ok = await ctx.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(systemConfigs)
+        .where(and(eq(systemConfigs.campaignId, campaignId), eq(systemConfigs.systemId, systemId)))
+        .for('update');
+      const current = row?.version ?? 1;
+      if (current !== expected) return false;
+      const { config } = await loadCampaignConfig(tx, campaignId, systemId);
+      const next = { ...config, ...change(config) };
+      if (row) {
+        await tx
+          .update(systemConfigs)
+          .set({ config: next, version: current + 1 })
+          .where(
+            and(eq(systemConfigs.campaignId, campaignId), eq(systemConfigs.systemId, systemId)),
+          );
+      } else {
+        await tx
+          .insert(systemConfigs)
+          .values({ campaignId, systemId, config: next, version: current + 1 });
+      }
+      return true;
+    });
+    const system = await loadCampaignSystem(ctx, s.campaign);
+    if (!ok) throw conflict('O sistema foi alterado por outra pessoa', { current: system.state });
+    // Cada um recebe a visão que pode ter e recarrega atores e tokens.
+    await emitSystemUpdated(kit, s.campaign);
+    return system.state;
+  }
+
+  // Campos da ficha, só em sistemas personalizáveis ("Simples").
   handle(
     kit,
     socket,
@@ -438,35 +425,34 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
     UpdateSystemSchema,
     { needsCampaign: true, write: true, gmOnly: true },
     async (input, s): Promise<SystemStateDto> => {
-      const campaignId = s.campaign.id;
-      const next = await ctx.db.transaction(async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(systemConfigs)
-          .where(eq(systemConfigs.campaignId, campaignId))
-          .for('update');
-        const current = row?.version ?? 1;
-        if (current !== input.version) return null;
-        if (row) {
-          await tx
-            .update(systemConfigs)
-            .set({ config: input.config, version: current + 1 })
-            .where(eq(systemConfigs.campaignId, campaignId));
-        } else {
-          await tx
-            .insert(systemConfigs)
-            .values({ campaignId, config: input.config, version: current + 1 });
-        }
-        return current + 1;
-      });
-      const system = await loadSystem(ctx.db, campaignId);
-      if (next === null)
-        throw conflict('A ficha foi alterada por outra pessoa', { current: system });
-      // Cada um recebe o schema que pode ver e recarrega atores e tokens.
-      for (const { viewer, socketIds } of await campaignViewers(kit, campaignId)) {
-        io.to(socketIds).emit('system:updated', { system: systemFor(system, viewer) });
+      const system = await loadCampaignSystem(ctx, s.campaign);
+      assertSystemWritable(system);
+      if (!system.state.customizable) {
+        throw badRequest('Os campos deste sistema são definidos pelo próprio sistema');
       }
-      return system;
+      return saveCampaignConfig(s, input.version, () => ({ fields: input.config.fields }));
+    },
+  );
+
+  // Configurações declaradas pelo sistema (RN-021).
+  handle(
+    kit,
+    socket,
+    'system:settings',
+    UpdateSystemSettingsSchema,
+    { needsCampaign: true, write: true, gmOnly: true },
+    async (input, s): Promise<SystemStateDto> => {
+      const system = await loadCampaignSystem(ctx, s.campaign);
+      assertSystemWritable(system);
+      const defs = new Map(system.state.settingsDef.map((d) => [d.key, d]));
+      for (const [key, value] of Object.entries(input.settings)) {
+        const def = defs.get(key);
+        if (!def) throw badRequest(`Configuração desconhecida '${key}'`);
+        if (typeof value !== def.type) throw badRequest(`'${key}' precisa ser ${def.type}`);
+      }
+      return saveCampaignConfig(s, input.version, (cfg) => ({
+        settings: { ...cfg.settings, ...input.settings },
+      }));
     },
   );
 }

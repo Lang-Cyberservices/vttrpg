@@ -8,6 +8,7 @@ import { attachRealtime } from './realtime/io.js';
 import type { IoServer } from './realtime/types.js';
 import { createRedis } from './redis.js';
 import { createStorage } from './storage/storage.js';
+import { SystemRegistry } from './systems/registry.js';
 
 export interface ServerHandle {
   app: FastifyInstance;
@@ -30,6 +31,7 @@ export async function createServer(config: Config): Promise<ServerHandle> {
     redis,
     sessions: new SessionStore(redis, config.SESSION_TTL_DAYS * 24 * 3600),
     storage: await createStorage(config),
+    systems: await SystemRegistry.load(config.SYSTEMS_DIR),
   };
 
   const app = await buildApp(ctx);

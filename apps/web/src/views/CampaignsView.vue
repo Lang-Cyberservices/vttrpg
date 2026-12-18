@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import type { CampaignDetailDto, CampaignSummaryDto } from '@vttrpg/shared';
+import type { CampaignDetailDto, CampaignSummaryDto, SystemSummaryDto } from '@vttrpg/shared';
 import { errorMessage, http } from '../api/http.js';
+import { useLocalized } from '../composables/localized.js';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -12,10 +13,24 @@ const name = ref('');
 const description = ref('');
 const code = ref('');
 const error = ref('');
+const L = useLocalized();
+const systems = ref<SystemSummaryDto[]>([]);
+const systemId = ref('simple');
+const usable = computed(() => systems.value.filter((s) => s.status === 'ok'));
+const chosen = computed(() => systems.value.find((s) => s.id === systemId.value));
+const systemName = (id: string) => {
+  const s = systems.value.find((x) => x.id === id);
+  return s ? L(s.name) : id;
+};
 
 onMounted(async () => {
   try {
-    campaigns.value = (await http.get<{ campaigns: CampaignSummaryDto[] }>('/campaigns')).campaigns;
+    const [list, installed] = await Promise.all([
+      http.get<{ campaigns: CampaignSummaryDto[] }>('/campaigns'),
+      http.get<{ systems: SystemSummaryDto[] }>('/systems'),
+    ]);
+    campaigns.value = list.campaigns;
+    systems.value = installed.systems;
   } catch (err) {
     error.value = errorMessage(err);
   }
@@ -27,6 +42,7 @@ async function create(): Promise<void> {
     const { campaign } = await http.post<{ campaign: CampaignDetailDto }>('/campaigns', {
       name: name.value,
       description: description.value || undefined,
+      systemId: systemId.value,
     });
     await router.push({ name: 'campaign', params: { id: campaign.id } });
   } catch (err) {
@@ -54,7 +70,8 @@ function join(): void {
             {{ c.name }}
           </RouterLink>
           <div class="muted small">
-            {{ t(`roles.${c.myRole}`) }} · {{ t(`status.${c.status}`) }}
+            {{ t(`roles.${c.myRole}`) }} · {{ t(`status.${c.status}`) }} ·
+            {{ systemName(c.systemId) }}
           </div>
         </div>
         <RouterLink :to="{ name: 'play', params: { id: c.id } }" class="button">
@@ -76,6 +93,15 @@ function join(): void {
           {{ t('campaigns.description') }} <span class="muted">({{ t('common.optional') }})</span>
           <textarea v-model="description" rows="3" maxlength="5000" />
         </label>
+        <label>
+          {{ t('game.system.title') }}
+          <select v-model="systemId">
+            <option v-for="s in usable" :key="s.id" :value="s.id">
+              {{ L(s.name) }} ({{ s.version }})
+            </option>
+          </select>
+        </label>
+        <p v-if="chosen?.description" class="muted small">{{ L(chosen.description) }}</p>
         <button type="submit">{{ t('common.create') }}</button>
       </form>
     </section>

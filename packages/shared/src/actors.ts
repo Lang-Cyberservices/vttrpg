@@ -6,18 +6,14 @@
 import { z } from 'zod';
 import { OWNERSHIP_LEVELS, type OwnershipLevel } from './roles.js';
 import {
+  FieldKeySchema,
   MAX_TEXT_LENGTH,
   SystemConfigSchema,
   type SheetValue,
   type SheetValues,
-  type SystemConfig,
 } from './sheet.js';
 
 const Id = z.number().int().positive();
-
-/** Tipos de ator do sistema "Simples". Sistemas do M3 declaram os seus. */
-export const ACTOR_TYPES = ['pc', 'npc'] as const;
-export type ActorType = (typeof ACTOR_TYPES)[number];
 
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
 export const OwnershipLevelSchema = z.enum(LEVELS);
@@ -43,7 +39,8 @@ export interface ActorDto {
 
 export const CreateActorSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  type: z.enum(ACTOR_TYPES).default('pc'),
+  /** Tipo declarado pelo sistema da campanha; ausente = o primeiro que a pessoa pode criar. */
+  type: FieldKeySchema.optional(),
   imageAssetId: Id.nullable().default(null),
 });
 export type CreateActorInput = z.input<typeof CreateActorSchema>;
@@ -53,7 +50,7 @@ export const ActorPatchSchema = z
     name: z.string().trim().min(1).max(100),
     imageAssetId: Id.nullable(),
     // Só o mestre:
-    type: z.enum(ACTOR_TYPES),
+    type: FieldKeySchema,
     defaultOwnership: OwnershipLevelSchema,
     /** userId -> nível. Ausente = usa o padrão. */
     ownership: z.record(z.string().regex(/^\d+$/), OwnershipLevelSchema),
@@ -136,13 +133,60 @@ export interface ChangeLogEntryDto {
   createdAt: string;
 }
 
-export interface SystemStateDto {
-  systemId: string;
-  config: SystemConfig;
-  version: number;
-}
-
+/** Mestre redefine os campos de um sistema personalizável ("Simples"). */
 export const UpdateSystemSchema = z.object({
   version: z.number().int().positive(),
   config: SystemConfigSchema,
 });
+
+/** Mestre altera as configurações do sistema na campanha (RN-021). */
+export const UpdateSystemSettingsSchema = z.object({
+  version: z.number().int().positive(),
+  settings: z.record(
+    FieldKeySchema,
+    z.union([z.number().finite(), z.boolean(), z.string().max(500)]),
+  ),
+});
+
+/** Executa uma ação declarativa da ficha (RN-102). */
+export const RunActionSchema = z
+  .object({
+    actorId: Id.optional(),
+    tokenId: Id.optional(),
+    actionId: FieldKeySchema,
+    visibility: z.enum(['public', 'gm', 'blind']).default('public'),
+    /** Idioma dos textos da ação no chat. */
+    locale: z.string().max(10).default('pt-BR'),
+  })
+  .refine((v) => (v.actorId === undefined) !== (v.tokenId === undefined), {
+    message: 'Informe actorId ou tokenId',
+  });
+export type RunActionInput = z.input<typeof RunActionSchema>;
+
+export interface RunActionResultDto {
+  rolls: { label: string; total: number }[];
+  changes: ChangeDto[];
+}
+
+/** Trocar o sistema da campanha (RN-011): conferência antes, aplicação depois. */
+export const SwitchSystemSchema = z.object({
+  systemId: z.string().min(1).max(41),
+  /** Tipo atual -> tipo no sistema novo, para tipos que não existem nele. */
+  typeMap: z.record(z.string().max(32), FieldKeySchema).default({}),
+});
+export type SwitchSystemInput = z.input<typeof SwitchSystemSchema>;
+
+export interface SwitchReportDto {
+  systemId: string;
+  /** Pode aplicar (com o typeMap enviado)? */
+  ok: boolean;
+  errors: string[];
+  /** Quantos atores de cada tipo atual. */
+  typeCounts: Record<string, number>;
+  /** Tipos atuais que não existem no sistema novo (precisam de typeMap). */
+  missingTypes: string[];
+  /** Campos com valores guardados que o sistema novo não conhece (os valores ficam guardados). */
+  unknownFields: string[];
+  /** Troca para o mesmo sistema numa versão incompatível (confirmar atualização). */
+  upgrade: { from: string; to: string } | null;
+}

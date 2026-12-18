@@ -7,7 +7,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M0 Fundação                          | ✅ concluído | Monorepo, infra de dev, CI local, motor de dados e de fórmulas |
 | M1 Mesa jogável                      | ✅ concluído | Jogar uma sessão com mapa, tokens, chat e dados                |
 | M2 Atores e fichas                   | ✅ concluído | Fase 1 da spec                                                 |
-| M3 Sistemas plugáveis                |              | Fase 2 da spec                                                 |
+| M3 Sistemas plugáveis                | ✅ concluído | Fase 2 da spec                                                 |
 | M4 Visão e luz                       |              | Portar o motor de visão do PlanarAlly                          |
 | M5 Combate e inventário              |              | Fase 3 da spec                                                 |
 | M6 Compêndios, diário, import/export |              | Fases 4, 12 e 15 da spec                                       |
@@ -99,9 +99,9 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Um campo derivado visível pode revelar parte de um campo oculto do qual depende (ex.: "Defesa" pública calculada de um atributo só do mestre). Hoje a regra é cuidado do mestre ao montar a ficha.
 - Renomear a chave de um campo não migra os valores antigos: os atores voltam ao valor inicial nesse campo.
 - Ficha do token não vinculado não indica quais valores são próprios do token e quais vêm do ator, nem tem botão para voltar ao valor do ator (o servidor já aceita `null` para isso).
-- Rolar a partir da ficha (`/r 1d20+@forca`) fica para as ações declarativas do M3.
+- Rolar a partir da ficha (`/r 1d20+@forca`) fica para as ações declarativas do M3 (feito no M3).
 
-## M3 — Sistemas plugáveis (Fase 2 da spec)
+## M3 — Sistemas plugáveis (Fase 2 da spec) ✅
 
 - Manifest (RN-021), loader, versionamento e compatibilidade semver com o núcleo (RN-025).
 - Vários sistemas instalados ao mesmo tempo (RN-026).
@@ -110,6 +110,25 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Segundo sistema: subset do **SRD 5.1** (CC-BY-4.0).
 - Troca de sistema com validação de compatibilidade (RN-011).
 - **Critério:** os dois sistemas rodam na mesma instalação sem mudar o núcleo.
+
+### O que foi entregue
+
+- **Sistema = pasta de dados** `systems/<id>/system.json`, validada por `SystemManifestSchema` (`packages/shared/src/systems.ts`): identificação, licença e atribuição, `minPlatformVersion`, dependências, catálogo de campos, tipos de ator (campos, layout, ações, vínculo e posse padrão, se jogador pode criar), tipos de item (só definição; itens no M5), ações e configurações. Textos podem ser por idioma (`{ "pt-BR": …, "en": … }`). Referências cruzadas (campos do layout, ações, `@campos`, fórmulas por tipo) são conferidas no carregamento.
+- **Versões (RN-025):** semver próprio (`semver.ts`). Núcleo `CORE_VERSION = 0.3.0`; um sistema roda se exigir a mesma major e versão ≤ núcleo. A campanha guarda a versão do sistema com que foi criada; uma atualização fora da mesma major (ou minor, em 0.x) deixa as fichas só para leitura até o mestre confirmar.
+- **Registro no servidor:** lê `SYSTEMS_DIR` (padrão `systems/` do repositório) na subida. `GET /systems` lista cada um com estado `ok`, `invalid`, `incompatible` ou `missing-dependency` e os motivos.
+- **Por campanha:** o mestre escolhe o sistema ao criar. A personalização (campos do "Simples" e configurações) fica em `system_configs` por (campanha, sistema): trocar e voltar não perde nada.
+- **Troca de sistema (RN-011):** `POST /campaigns/:id/system/check` devolve um relatório (atores por tipo, tipos que não existem no novo, campos que ficam guardados); `POST /campaigns/:id/system` aplica com um mapa de tipos. Valores que o sistema novo não usa continuam no banco.
+- **Ações declarativas (RN-102):** passos `roll` (expressão com `@campo`, total em `_roll`), `modify` (soma, subtrai ou define um número da ficha com fórmula e limites, inclusive `_cfg.<configuração>`) e `message` (texto com `{campo}`). Rodam no servidor, só para donos, gravam como uma edição normal (histórico, visibilidade por campo) e publicam no chat.
+- **`/r` com `@campo`:** `roll` aceita `actorId`/`tokenId`; no chat vale o token selecionado ou o primeiro personagem próprio. Só entram valores que quem rola pode ver.
+- **Sistemas incluídos:** `simple` (campos livres por campanha, como no M2) e `srd5`: atributos e modificadores, proficiência por nível, resistências e 18 perícias com proficiência, CA, iniciativa, PV, dados de vida, descanso longo, ataques e uma ficha de criatura com ND só para o mestre. Configuração "usar média do dado de vida".
+- **Web:** ficha desenhada pelo layout do sistema (abas, grupos em colunas, atributo com modificador, caixa de proficiência, 🎲 no rótulo para rolar, botões de ação); tipos de ator, barras e editor de campos vêm do sistema; escolha de sistema ao criar a campanha; seção **Sistema de RPG** na página da campanha (licença, atribuição, conferir e trocar, confirmar atualização); configurações do sistema na aba Atores; aviso na mesa quando o sistema falta ou precisa de confirmação.
+
+### Pendências conhecidas
+
+- Ações ainda não têm condições, alvos, dano em outro token nem consumo de item (M5, com itens e condições).
+- Rolagem de dano a partir de um campo de texto (`dano_npc: 1d6+2`) ainda não existe: `@campo` só aceita números.
+- Trocar o tipo de um ator mantém os valores, mas campos com o mesmo nome e sentido diferente entre sistemas não são convertidos.
+- Sistemas são lidos só na subida do servidor; instalar ou atualizar exige reiniciar.
 
 ## M4 — Visão e luz
 

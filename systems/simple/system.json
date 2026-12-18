@@ -1,0 +1,68 @@
+{
+  "id": "simple",
+  "name": {
+    "pt-BR": "Simples",
+    "en": "Simple"
+  },
+  "description": {
+    "pt-BR": "Ficha livre: o mestre define os campos de cada campanha.",
+    "en": "Free-form sheet: the GM defines the fields for each campaign."
+  },
+  "author": "VTT RPG",
+  "version": "1.0.0",
+  "minPlatformVersion": "0.3.0",
+  "license": "MIT",
+  "customizableFields": true,
+  "fields": [
+    {
+      "key": "pv",
+      "label": {
+        "pt-BR": "Pontos de vida",
+        "en": "Hit points"
+      },
+      "type": "resource",
+      "group": "Recursos",
+      "visibility": "observer",
+      "default": 10,
+      "defaultMax": 10
+    },
+    {
+      "key": "nivel",
+      "label": {
+        "pt-BR": "Nível",
+        "en": "Level"
+      },
+      "type": "number",
+      "group": "Geral",
+      "visibility": "limited",
+      "default": 1
+    },
+    {
+      "key": "notas",
+      "label": {
+        "pt-BR": "Anotações",
+        "en": "Notes"
+      },
+      "type": "text",
+      "group": "Notas",
+      "visibility": "observer",
+      "default": ""
+    }
+  ],
+  "actorTypes": [
+    {
+      "id": "pc",
+      "label": {
+        "pt-BR": "Personagem",
+        "en": "Character"
+      },
+      "defaultLink": true,
+      "defaultOwnership": "limited",
+      "playerCreatable": true
+    },
+    {
+      "id": "npc",
+      "label": "NPC"
+    }
+  ]
+}

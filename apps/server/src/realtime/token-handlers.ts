@@ -31,6 +31,8 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       bars?: (string | null | undefined)[];
     },
     sc: SheetContext,
+    /** Ator que o token vai representar (as barras são campos dele). */
+    targetActorId: number | null,
   ) {
     if (refs.imageAssetId) {
       const asset = await ctx.db.query.assets.findFirst({
@@ -54,9 +56,15 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       });
       if (!actor) throw badRequest('Ator não pertence a esta campanha');
     }
-    const paths = sheetPaths(sc.cfg);
-    for (const bar of refs.bars ?? []) {
-      if (bar && paths.get(`${bar}.value`)?.field.type !== 'resource') {
+    const bars = (refs.bars ?? []).filter(Boolean);
+    if (bars.length === 0) return;
+    const target = targetActorId
+      ? (sc.actors.get(targetActorId) ??
+        (await ctx.db.query.actors.findFirst({ where: eq(actors.id, targetActorId) })))
+      : undefined;
+    const paths = sheetPaths(sc.system.cfgFor(target?.type ?? ''));
+    for (const bar of bars) {
+      if (paths.get(`${bar}.value`)?.field.type !== 'resource') {
         throw badRequest(`Barra '${bar}' precisa ser um recurso da ficha`);
       }
     }
@@ -71,7 +79,7 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
     if (!canSeeScene(scene.id, s.campaign.activeSceneId, viewer) || !canSeeToken(row, viewer)) {
       throw notFound('Token não encontrado');
     }
-    const sc = await loadSheetContext(ctx.db, s.campaign.id, [row.actorId]);
+    const sc = await loadSheetContext(ctx, s.campaign, [row.actorId]);
     return { row, scene, sc, level: actorLevel(sc, row.actorId, viewer) };
   }
 
@@ -89,7 +97,7 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
     async (input, s): Promise<TokenDto> => {
       const viewer = { userId: s.userId, role: s.role };
       const scene = await loadScene(kit, s.campaign.id, input.sceneId);
-      const sc = await loadSheetContext(ctx.db, s.campaign.id, [input.actorId]);
+      const sc = await loadSheetContext(ctx, s.campaign, [input.actorId]);
       const actor = input.actorId ? sc.actors.get(input.actorId) : undefined;
       if (input.actorId && !actor) throw badRequest('Ator não pertence a esta campanha');
 
@@ -100,7 +108,8 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
         if (scene.id !== s.campaign.activeSceneId) throw forbidden('Só na cena ativa');
       }
       const gm = s.role === 'gm';
-      const firstResource = sc.cfg.fields.find((f) => f.type === 'resource')?.key ?? null;
+      const actorType = actor ? sc.system.actorType(actor.type) : undefined;
+      const firstResource = actorType?.fields.find((f) => f.type === 'resource')?.key ?? null;
       const values = {
         sceneId: scene.id,
         name: input.name ?? actor?.name ?? '',
@@ -113,8 +122,8 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
         color: input.color ?? '#7c3aed',
         controlledBy: gm ? (input.controlledBy ?? []) : [],
         actorId: actor?.id ?? null,
-        // PJs costumam ser vinculados; NPCs e criaturas, não (10 goblins, 10 PVs).
-        actorLink: (gm ? input.actorLink : undefined) ?? actor?.type === 'pc',
+        // O sistema diz quem nasce vinculado: PJs sim; criaturas não (10 goblins, 10 PVs).
+        actorLink: (gm ? input.actorLink : undefined) ?? actorType?.defaultLink ?? false,
         bar1: (gm ? input.bar1 : undefined) ?? (actor ? firstResource : null),
         bar2: gm ? (input.bar2 ?? null) : null,
       } as const;
@@ -127,6 +136,7 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
           bars: [values.bar1, values.bar2],
         },
         sc,
+        values.actorId,
       );
       const [res] = await ctx.db.insert(tokens).values(values);
       const row = await reload(res.insertId);
@@ -152,7 +162,12 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
         throw forbidden('Você não pode alterar este token');
       }
       const { imageAssetId, controlledBy, actorId, bar1, bar2 } = input.patch;
-      await validateRefs(s, { imageAssetId, controlledBy, actorId, bars: [bar1, bar2] }, sc);
+      await validateRefs(
+        s,
+        { imageAssetId, controlledBy, actorId, bars: [bar1, bar2] },
+        sc,
+        actorId !== undefined ? actorId : before.actorId,
+      );
 
       const [res] = await ctx.db
         .update(tokens)
@@ -162,7 +177,7 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       const afterSc =
         after.actorId === before.actorId
           ? sc
-          : await loadSheetContext(ctx.db, s.campaign.id, [before.actorId, after.actorId]);
+          : await loadSheetContext(ctx, s.campaign, [before.actorId, after.actorId]);
       if (res.affectedRows === 0) {
         throw conflict('O token foi alterado por outra pessoa', {
           current: toTokenDto(after, afterSc, viewer),

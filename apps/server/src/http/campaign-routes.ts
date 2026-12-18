@@ -29,6 +29,7 @@ export function toSummary(
     description: c.description,
     status: c.status,
     systemId: c.systemId,
+    systemVersion: c.systemVersion,
     ownerId: c.ownerId,
     myRole,
     version: c.version,
@@ -71,11 +72,15 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: AppContext): v
   app.post('/campaigns', async (req, reply) => {
     const userId = requireUser(req);
     const input = parse(CreateCampaignSchema, req.body);
+    const manifest = ctx.systems.usable(input.systemId);
+    if (!manifest) throw badRequest('Sistema indisponível nesta instalação', { field: 'systemId' });
     const id = await ctx.db.transaction(async (tx) => {
       const [res] = await tx.insert(campaigns).values({
         name: input.name,
         description: input.description ?? null,
         ownerId: userId,
+        systemId: manifest.id,
+        systemVersion: manifest.version,
       });
       await tx.insert(campaignMembers).values({ campaignId: res.insertId, userId, role: 'gm' });
       return res.insertId;

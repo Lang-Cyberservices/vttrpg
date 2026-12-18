@@ -21,6 +21,7 @@
 import { z } from 'zod';
 import { evaluateDerived, validateDerived } from '@vttrpg/formula';
 import { hasOwnership, type OwnershipLevel } from './roles.js';
+import { LocalizedSchema } from './i18n.js';
 
 export const FIELD_TYPES = ['number', 'resource', 'text', 'boolean'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -40,7 +41,7 @@ const SheetNumber = z.number().finite().min(-NUMBER_LIMIT).max(NUMBER_LIMIT);
 
 export const FieldDefSchema = z.object({
   key: FieldKeySchema,
-  label: z.string().trim().min(1).max(60),
+  label: LocalizedSchema,
   type: z.enum(FIELD_TYPES),
   group: z.string().trim().max(40).default(''),
   visibility: z.enum(FIELD_VISIBILITIES).default('observer'),

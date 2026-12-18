@@ -79,8 +79,8 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
         .orderBy(asc(tokens.id));
       const visible = rows.filter((t) => canSeeToken(t, viewer));
       const sc = await loadSheetContext(
-        ctx.db,
-        s.campaign.id,
+        ctx,
+        s.campaign,
         visible.map((t) => t.actorId),
       );
       const state: SceneStateDto = {

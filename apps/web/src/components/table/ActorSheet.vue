@@ -2,20 +2,22 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
-  ACTOR_TYPES,
   OWNERSHIP_LEVELS,
-  type ActorType,
+  type ActionDef,
   type ChangeLogEntryDto,
   type FieldDef,
   type OwnershipLevel,
   type SheetValue,
 } from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
+import { useLocalized } from '../../composables/localized.js';
 import { useTableStore, type SheetTarget } from '../../stores/table.js';
+import SheetField from './SheetField.vue';
 
 const props = defineProps<{ target: SheetTarget; campaignId: number; offset: number }>();
 const { t, d } = useI18n();
 const table = useTableStore();
+const L = useLocalized();
 
 const actor = computed(() =>
   props.target.kind === 'actor' ? table.actorsById.get(props.target.id) : undefined,
@@ -47,7 +49,18 @@ const tabs = computed(() => {
 
 // ---------- Campos ----------
 
-const fields = computed(() => table.system?.config.fields ?? []);
+/** Tipo de ator no sistema da campanha (o token usa o do ator dele). */
+const typeDef = computed(() =>
+  actor.value
+    ? table.actorType(actor.value.type)
+    : token.value && table.tokenActorType(token.value),
+);
+const fields = computed(() => typeDef.value?.fields ?? []);
+const fieldMap = computed(() => new Map(fields.value.map((f) => [f.key, f])));
+const actionMap = computed(
+  () => new Map((typeDef.value?.actions ?? []).map((a) => [a.id, a] as const)),
+);
+const idBase = computed(() => `f-${props.target.kind}-${props.target.id}`);
 /** Campo visível = algum caminho dele chegou do servidor. */
 function isVisible(f: FieldDef): boolean {
   const paths = f.type === 'resource' ? [`${f.key}.value`, `${f.key}.max`] : [f.key];
@@ -67,6 +80,86 @@ const partial = computed(
   () => groups.value.reduce((n, g) => n + g.fields.length, 0) < fields.value.length,
 );
 
+// ---------- Layout declarado pelo sistema ----------
+
+type Cell =
+  | {
+      kind: 'field';
+      key: string;
+      field: FieldDef;
+      sub?: FieldDef;
+      toggle?: FieldDef;
+      roll?: ActionDef;
+    }
+  | { kind: 'action'; key: string; action: ActionDef };
+
+const layout = computed(() => typeDef.value?.sheet ?? null);
+const sheetTab = ref('');
+const layoutTabs = computed(() =>
+  (layout.value?.tabs ?? [])
+    .map((tab) => ({
+      id: tab.id,
+      label: L(tab.label),
+      groups: tab.groups
+        .map((g) => ({
+          label: g.label ? L(g.label) : '',
+          columns: g.columns,
+          cells: g.entries.map(toCell).filter((c): c is Cell => c !== null),
+        }))
+        .filter((g) => g.cells.length > 0),
+    }))
+    .filter((tab) => tab.groups.length > 0),
+);
+const currentTab = computed(
+  () => layoutTabs.value.find((x) => x.id === sheetTab.value) ?? layoutTabs.value[0],
+);
+
+function toCell(
+  e: NonNullable<typeof layout.value>['tabs'][number]['groups'][number]['entries'][number],
+): Cell | null {
+  if (typeof e !== 'string' && 'action' in e) {
+    const action = actionMap.value.get(e.action);
+    // Ações são de quem é dono; os outros nem veem os botões.
+    return action && editable.value ? { kind: 'action', key: `a-${e.action}`, action } : null;
+  }
+  const entry = typeof e === 'string' ? { field: e } : e;
+  const field = fieldMap.value.get(entry.field);
+  if (!field || !isVisible(field)) return null;
+  return {
+    kind: 'field',
+    key: field.key,
+    field,
+    sub: entry.sub ? fieldMap.value.get(entry.sub) : undefined,
+    toggle: entry.toggle ? fieldMap.value.get(entry.toggle) : undefined,
+    roll: entry.roll ? actionMap.value.get(entry.roll) : undefined,
+  };
+}
+
+/** Ações do tipo que não aparecem no layout (sistemas sem layout ou extras). */
+const looseActions = computed(() => {
+  if (!editable.value) return [];
+  const used = new Set<string>();
+  for (const tab of layout.value?.tabs ?? []) {
+    for (const g of tab.groups) {
+      for (const e of g.entries) {
+        if (typeof e === 'string') continue;
+        if ('action' in e) used.add(e.action);
+        else if (e.roll) used.add(e.roll);
+      }
+    }
+  }
+  return (typeDef.value?.actions ?? []).filter((a) => !used.has(a.id));
+});
+
+async function runAction(action: ActionDef): Promise<void> {
+  error.value = '';
+  try {
+    await table.runAction(props.target, action.id);
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
 const error = ref('');
 async function change(path: string, value: SheetValue | null): Promise<void> {
   error.value = '';
@@ -77,13 +170,6 @@ async function change(path: string, value: SheetValue | null): Promise<void> {
   }
 }
 
-function onNumber(path: string, ev: Event): void {
-  const el = ev.target as HTMLInputElement;
-  const n = el.valueAsNumber;
-  if (Number.isFinite(n)) void change(path, n);
-  else el.value = String(values.value[path] ?? '');
-}
-
 const display = (v: SheetValue | undefined) =>
   typeof v === 'boolean' ? (v ? t('game.sheet.yes') : t('game.sheet.no')) : String(v ?? '');
 
@@ -91,9 +177,10 @@ const display = (v: SheetValue | undefined) =>
 
 const players = computed(() => table.members.filter((m) => m.role !== 'gm'));
 const levels = Object.keys(OWNERSHIP_LEVELS) as OwnershipLevel[];
+const typeOptions = computed(() => table.system?.actorTypes ?? []);
 const cfg = ref({
   name: '',
-  type: 'pc' as ActorType,
+  type: '',
   defaultOwnership: 'none' as OwnershipLevel,
   ownership: {} as Record<string, OwnershipLevel | ''>,
 });
@@ -103,7 +190,7 @@ watch(
     if (!a) return;
     cfg.value = {
       name: a.name,
-      type: (ACTOR_TYPES as readonly string[]).includes(a.type) ? (a.type as ActorType) : 'pc',
+      type: a.type,
       defaultOwnership: a.defaultOwnership ?? 'none',
       ownership: Object.fromEntries(
         players.value.map((m) => [String(m.userId), a.ownership?.[m.userId] ?? '']),
@@ -173,7 +260,7 @@ function pathLabel(path: string): string {
   if (path === '@type') return t('game.sheet.metaType');
   const [key, part] = path.split('.');
   const f = fields.value.find((x) => x.key === key);
-  const label = f?.label ?? key ?? path;
+  const label = f ? L(f.label) : (key ?? path);
   return part === 'max' ? `${label} (${t('game.sheet.max')})` : label;
 }
 const fmt = (v: SheetValue | null) => (v === null ? '—' : display(v));
@@ -208,9 +295,15 @@ let zCounter = 20;
 <template>
   <section
     class="sheet"
+    :class="{ wide: !!layout }"
     role="dialog"
     :aria-label="title"
-    :style="{ left: `${pos.x}px`, top: `${pos.y}px`, zIndex: z }"
+    :style="{
+      left: `${pos.x}px`,
+      top: `${pos.y}px`,
+      maxHeight: `calc(100% - ${pos.y + 16}px)`,
+      zIndex: z,
+    }"
     @pointerdown="z = nextZ()"
   >
     <header
@@ -252,80 +345,84 @@ let zCounter = 20;
 
       <template v-if="tab === 'sheet'">
         <p v-if="token" class="muted small">{{ t('game.sheet.unlinked') }}</p>
-        <p v-if="groups.length === 0" class="muted small">
-          {{ fields.length ? t('game.sheet.hidden') : t('game.sheet.noFields') }}
-        </p>
-        <fieldset v-for="g in groups" :key="g.name" class="group">
-          <legend v-if="g.name">{{ g.name }}</legend>
-          <div v-for="f in g.fields" :key="f.key" class="field" :class="`type-${f.type}`">
-            <label :for="`f-${target.kind}-${target.id}-${f.key}`">
-              {{ f.label }}
-              <span
-                v-if="errors[f.key] || errors[`${f.key}.max`]"
-                class="warn"
-                :title="errors[f.key] ?? errors[`${f.key}.max`]"
-                >⚠</span
-              >
-            </label>
+        <p v-if="!typeDef" class="muted small">{{ t('game.sheet.unknownType') }}</p>
 
-            <template v-if="f.type === 'resource'">
-              <span class="resource">
-                <input
-                  :id="`f-${target.kind}-${target.id}-${f.key}`"
-                  type="number"
-                  :value="values[`${f.key}.value`]"
-                  :disabled="!editable"
-                  @change="onNumber(`${f.key}.value`, $event)"
-                />
-                <span class="muted">/</span>
-                <input
-                  type="number"
-                  :value="values[`${f.key}.max`]"
-                  :disabled="!editable || !!f.maxFormula"
-                  :title="
-                    f.maxFormula ? t('game.sheet.derived', { formula: f.maxFormula }) : undefined
-                  "
-                  :aria-label="`${f.label} (${t('game.sheet.max')})`"
-                  @change="onNumber(`${f.key}.max`, $event)"
-                />
-              </span>
-            </template>
-            <output
-              v-else-if="f.formula"
-              :id="`f-${target.kind}-${target.id}-${f.key}`"
-              class="derived"
-              :title="t('game.sheet.derived', { formula: f.formula })"
+        <template v-else-if="layout">
+          <nav v-if="layoutTabs.length > 1" class="subtabs" role="tablist">
+            <button
+              v-for="x in layoutTabs"
+              :key="x.id"
+              type="button"
+              role="tab"
+              :aria-selected="currentTab?.id === x.id"
+              :class="{ active: currentTab?.id === x.id }"
+              @click="sheetTab = x.id"
             >
-              {{ values[f.key] ?? '—' }}
-            </output>
-            <input
-              v-else-if="f.type === 'number'"
-              :id="`f-${target.kind}-${target.id}-${f.key}`"
-              type="number"
-              :value="values[f.key]"
-              :disabled="!editable"
-              @change="onNumber(f.key, $event)"
+              {{ x.label }}
+            </button>
+          </nav>
+          <p v-if="!currentTab" class="muted small">{{ t('game.sheet.hidden') }}</p>
+          <fieldset v-for="(g, gi) in currentTab?.groups ?? []" :key="gi" class="group">
+            <legend v-if="g.label">{{ g.label }}</legend>
+            <div
+              class="cells"
+              :style="{ gridTemplateColumns: `repeat(${g.columns}, minmax(0, 1fr))` }"
+            >
+              <template v-for="c in g.cells" :key="c.key">
+                <SheetField
+                  v-if="c.kind === 'field'"
+                  :field="c.field"
+                  :sub="c.sub"
+                  :toggle="c.toggle"
+                  :roll-label="c.roll ? L(c.roll.label) : undefined"
+                  :can-roll="editable"
+                  :stacked="g.columns > 1"
+                  :values="values"
+                  :errors="errors"
+                  :editable="editable"
+                  :id-base="idBase"
+                  @change="change"
+                  @roll="c.roll && runAction(c.roll)"
+                />
+                <button v-else type="button" class="secondary action" @click="runAction(c.action)">
+                  {{ L(c.action.label) }}
+                </button>
+              </template>
+            </div>
+          </fieldset>
+        </template>
+
+        <template v-else>
+          <p v-if="groups.length === 0" class="muted small">
+            {{ fields.length ? t('game.sheet.hidden') : t('game.sheet.noFields') }}
+          </p>
+          <fieldset v-for="g in groups" :key="g.name" class="group">
+            <legend v-if="g.name">{{ g.name }}</legend>
+            <SheetField
+              v-for="f in g.fields"
+              :key="f.key"
+              :field="f"
+              :values="values"
+              :errors="errors"
+              :editable="editable"
+              :id-base="idBase"
+              @change="change"
             />
-            <input
-              v-else-if="f.type === 'boolean'"
-              :id="`f-${target.kind}-${target.id}-${f.key}`"
-              type="checkbox"
-              :checked="values[f.key] === true"
-              :disabled="!editable"
-              @change="change(f.key, ($event.target as HTMLInputElement).checked)"
-            />
-            <textarea
-              v-else
-              :id="`f-${target.kind}-${target.id}-${f.key}`"
-              :value="String(values[f.key] ?? '')"
-              :disabled="!editable"
-              rows="3"
-              maxlength="10000"
-              @change="change(f.key, ($event.target as HTMLTextAreaElement).value)"
-            />
-          </div>
-        </fieldset>
-        <p v-if="groups.length && partial && !table.isGm" class="muted small">
+          </fieldset>
+        </template>
+
+        <div v-if="looseActions.length" class="actions">
+          <button
+            v-for="a in looseActions"
+            :key="a.id"
+            type="button"
+            class="secondary action"
+            @click="runAction(a)"
+          >
+            {{ L(a.label) }}
+          </button>
+        </div>
+        <p v-if="partial && !table.isGm && (groups.length || layout)" class="muted small">
           {{ t('game.sheet.hidden') }}
         </p>
       </template>
@@ -348,8 +445,8 @@ let zCounter = 20;
           <label>
             {{ t('game.actors.type') }}
             <select v-model="cfg.type">
-              <option v-for="x in ACTOR_TYPES" :key="x" :value="x">
-                {{ t(`game.actors.types.${x}`) }}
+              <option v-for="x in typeOptions" :key="x.id" :value="x.id">
+                {{ L(x.label) }}
               </option>
             </select>
           </label>
@@ -480,47 +577,37 @@ legend {
   font-size: 0.85rem;
   color: var(--muted);
 }
-.field {
-  display: grid;
-  grid-template-columns: 1fr 9.5rem;
-  align-items: center;
-  gap: 0.5rem;
+.sheet.wide {
+  width: 420px;
 }
-.field.type-text {
-  grid-template-columns: 1fr;
-}
-.field label {
-  font-size: 0.9rem;
-}
-.field input[type='number'] {
-  width: 100%;
-}
-.field input[type='checkbox'] {
-  justify-self: start;
-}
-.resource {
+.subtabs {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 0.25rem;
 }
-.resource input {
-  min-width: 0;
+.subtabs button {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
-.derived {
-  font-weight: 600;
-  padding: 0.3rem 0.5rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  cursor: help;
+.subtabs button.active {
+  color: var(--fg);
+  border-color: var(--accent);
 }
-.warn {
-  color: #d97706;
-  cursor: help;
+.cells {
+  display: grid;
+  gap: 0.35rem 0.6rem;
 }
-textarea {
-  width: 100%;
-  resize: vertical;
-  font: inherit;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.action {
+  font-size: 0.85rem;
 }
 .owner-row select {
   width: 9rem;

@@ -1,0 +1,1981 @@
+{
+  "id": "srd5",
+  "name": {
+    "pt-BR": "SRD 5.1 (recorte)",
+    "en": "SRD 5.1 (subset)"
+  },
+  "description": {
+    "pt-BR": "Atributos, perícias, resistências, PV e dados de vida do SRD 5.1. Exemplo de sistema com layout de ficha e ações.",
+    "en": "Abilities, skills, saves, HP and hit dice from the SRD 5.1. Sample system with a sheet layout and actions."
+  },
+  "author": "VTT RPG (conteúdo: Wizards of the Coast, SRD 5.1)",
+  "version": "0.1.0",
+  "minPlatformVersion": "0.3.0",
+  "license": "CC-BY-4.0",
+  "attribution": "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+  "url": "https://dnd.wizards.com/resources/systems-reference-document",
+  "fields": [
+    {
+      "group": "",
+      "visibility": "limited",
+      "key": "classe",
+      "label": {
+        "pt-BR": "Classe",
+        "en": "Class"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "limited",
+      "key": "raca",
+      "label": {
+        "pt-BR": "Raça",
+        "en": "Race"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "antecedente",
+      "label": {
+        "pt-BR": "Antecedente",
+        "en": "Background"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "limited",
+      "key": "nivel",
+      "label": {
+        "pt-BR": "Nível",
+        "en": "Level"
+      },
+      "type": "number",
+      "default": 1
+    },
+    {
+      "group": "",
+      "visibility": "owner",
+      "key": "xp",
+      "label": {
+        "pt-BR": "Experiência",
+        "en": "Experience"
+      },
+      "type": "number",
+      "default": 0
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "prof",
+      "label": {
+        "pt-BR": "Bônus de proficiência",
+        "en": "Proficiency bonus"
+      },
+      "type": "number",
+      "formula": "floor((nivel - 1) / 4) + 2"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "for",
+      "label": {
+        "pt-BR": "Força",
+        "en": "Strength"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "for_mod",
+      "label": {
+        "pt-BR": "Mod. FOR",
+        "en": "STR mod"
+      },
+      "type": "number",
+      "formula": "floor((for - 10) / 2)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "des",
+      "label": {
+        "pt-BR": "Destreza",
+        "en": "Dexterity"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "des_mod",
+      "label": {
+        "pt-BR": "Mod. DES",
+        "en": "DEX mod"
+      },
+      "type": "number",
+      "formula": "floor((des - 10) / 2)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "con",
+      "label": {
+        "pt-BR": "Constituição",
+        "en": "Constitution"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "con_mod",
+      "label": {
+        "pt-BR": "Mod. CON",
+        "en": "CON mod"
+      },
+      "type": "number",
+      "formula": "floor((con - 10) / 2)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "int",
+      "label": {
+        "pt-BR": "Inteligência",
+        "en": "Intelligence"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "int_mod",
+      "label": {
+        "pt-BR": "Mod. INT",
+        "en": "INT mod"
+      },
+      "type": "number",
+      "formula": "floor((int - 10) / 2)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "sab",
+      "label": {
+        "pt-BR": "Sabedoria",
+        "en": "Wisdom"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "sab_mod",
+      "label": {
+        "pt-BR": "Mod. SAB",
+        "en": "WIS mod"
+      },
+      "type": "number",
+      "formula": "floor((sab - 10) / 2)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "car",
+      "label": {
+        "pt-BR": "Carisma",
+        "en": "Charisma"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "car_mod",
+      "label": {
+        "pt-BR": "Mod. CAR",
+        "en": "CHA mod"
+      },
+      "type": "number",
+      "formula": "floor((car - 10) / 2)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_for_prof",
+      "label": {
+        "pt-BR": "Proficiente em resistência de Força",
+        "en": "Strength save proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_for",
+      "label": {
+        "pt-BR": "Força",
+        "en": "Strength"
+      },
+      "type": "number",
+      "formula": "for_mod + (res_for_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_des_prof",
+      "label": {
+        "pt-BR": "Proficiente em resistência de Destreza",
+        "en": "Dexterity save proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_des",
+      "label": {
+        "pt-BR": "Destreza",
+        "en": "Dexterity"
+      },
+      "type": "number",
+      "formula": "des_mod + (res_des_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_con_prof",
+      "label": {
+        "pt-BR": "Proficiente em resistência de Constituição",
+        "en": "Constitution save proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_con",
+      "label": {
+        "pt-BR": "Constituição",
+        "en": "Constitution"
+      },
+      "type": "number",
+      "formula": "con_mod + (res_con_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_int_prof",
+      "label": {
+        "pt-BR": "Proficiente em resistência de Inteligência",
+        "en": "Intelligence save proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_int",
+      "label": {
+        "pt-BR": "Inteligência",
+        "en": "Intelligence"
+      },
+      "type": "number",
+      "formula": "int_mod + (res_int_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_sab_prof",
+      "label": {
+        "pt-BR": "Proficiente em resistência de Sabedoria",
+        "en": "Wisdom save proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_sab",
+      "label": {
+        "pt-BR": "Sabedoria",
+        "en": "Wisdom"
+      },
+      "type": "number",
+      "formula": "sab_mod + (res_sab_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_car_prof",
+      "label": {
+        "pt-BR": "Proficiente em resistência de Carisma",
+        "en": "Charisma save proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "res_car",
+      "label": {
+        "pt-BR": "Carisma",
+        "en": "Charisma"
+      },
+      "type": "number",
+      "formula": "car_mod + (res_car_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "acrobacia_prof",
+      "label": {
+        "pt-BR": "Proficiente em Acrobacia",
+        "en": "Acrobatics proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "acrobacia",
+      "label": {
+        "pt-BR": "Acrobacia (DES)",
+        "en": "Acrobatics (DEX)"
+      },
+      "type": "number",
+      "formula": "des_mod + (acrobacia_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "adestrar_animais_prof",
+      "label": {
+        "pt-BR": "Proficiente em Adestrar animais",
+        "en": "Animal Handling proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "adestrar_animais",
+      "label": {
+        "pt-BR": "Adestrar animais (SAB)",
+        "en": "Animal Handling (WIS)"
+      },
+      "type": "number",
+      "formula": "sab_mod + (adestrar_animais_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "arcanismo_prof",
+      "label": {
+        "pt-BR": "Proficiente em Arcanismo",
+        "en": "Arcana proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "arcanismo",
+      "label": {
+        "pt-BR": "Arcanismo (INT)",
+        "en": "Arcana (INT)"
+      },
+      "type": "number",
+      "formula": "int_mod + (arcanismo_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "atletismo_prof",
+      "label": {
+        "pt-BR": "Proficiente em Atletismo",
+        "en": "Athletics proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "atletismo",
+      "label": {
+        "pt-BR": "Atletismo (FOR)",
+        "en": "Athletics (STR)"
+      },
+      "type": "number",
+      "formula": "for_mod + (atletismo_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "atuacao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Atuação",
+        "en": "Performance proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "atuacao",
+      "label": {
+        "pt-BR": "Atuação (CAR)",
+        "en": "Performance (CHA)"
+      },
+      "type": "number",
+      "formula": "car_mod + (atuacao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "enganacao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Enganação",
+        "en": "Deception proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "enganacao",
+      "label": {
+        "pt-BR": "Enganação (CAR)",
+        "en": "Deception (CHA)"
+      },
+      "type": "number",
+      "formula": "car_mod + (enganacao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "furtividade_prof",
+      "label": {
+        "pt-BR": "Proficiente em Furtividade",
+        "en": "Stealth proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "furtividade",
+      "label": {
+        "pt-BR": "Furtividade (DES)",
+        "en": "Stealth (DEX)"
+      },
+      "type": "number",
+      "formula": "des_mod + (furtividade_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "historia_prof",
+      "label": {
+        "pt-BR": "Proficiente em História",
+        "en": "History proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "historia",
+      "label": {
+        "pt-BR": "História (INT)",
+        "en": "History (INT)"
+      },
+      "type": "number",
+      "formula": "int_mod + (historia_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "intimidacao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Intimidação",
+        "en": "Intimidation proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "intimidacao",
+      "label": {
+        "pt-BR": "Intimidação (CAR)",
+        "en": "Intimidation (CHA)"
+      },
+      "type": "number",
+      "formula": "car_mod + (intimidacao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "intuicao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Intuição",
+        "en": "Insight proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "intuicao",
+      "label": {
+        "pt-BR": "Intuição (SAB)",
+        "en": "Insight (WIS)"
+      },
+      "type": "number",
+      "formula": "sab_mod + (intuicao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "investigacao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Investigação",
+        "en": "Investigation proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "investigacao",
+      "label": {
+        "pt-BR": "Investigação (INT)",
+        "en": "Investigation (INT)"
+      },
+      "type": "number",
+      "formula": "int_mod + (investigacao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "medicina_prof",
+      "label": {
+        "pt-BR": "Proficiente em Medicina",
+        "en": "Medicine proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "medicina",
+      "label": {
+        "pt-BR": "Medicina (SAB)",
+        "en": "Medicine (WIS)"
+      },
+      "type": "number",
+      "formula": "sab_mod + (medicina_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "natureza_prof",
+      "label": {
+        "pt-BR": "Proficiente em Natureza",
+        "en": "Nature proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "natureza",
+      "label": {
+        "pt-BR": "Natureza (INT)",
+        "en": "Nature (INT)"
+      },
+      "type": "number",
+      "formula": "int_mod + (natureza_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "percepcao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Percepção",
+        "en": "Perception proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "percepcao",
+      "label": {
+        "pt-BR": "Percepção (SAB)",
+        "en": "Perception (WIS)"
+      },
+      "type": "number",
+      "formula": "sab_mod + (percepcao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "persuasao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Persuasão",
+        "en": "Persuasion proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "persuasao",
+      "label": {
+        "pt-BR": "Persuasão (CAR)",
+        "en": "Persuasion (CHA)"
+      },
+      "type": "number",
+      "formula": "car_mod + (persuasao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "prestidigitacao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Prestidigitação",
+        "en": "Sleight of Hand proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "prestidigitacao",
+      "label": {
+        "pt-BR": "Prestidigitação (DES)",
+        "en": "Sleight of Hand (DEX)"
+      },
+      "type": "number",
+      "formula": "des_mod + (prestidigitacao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "religiao_prof",
+      "label": {
+        "pt-BR": "Proficiente em Religião",
+        "en": "Religion proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "religiao",
+      "label": {
+        "pt-BR": "Religião (INT)",
+        "en": "Religion (INT)"
+      },
+      "type": "number",
+      "formula": "int_mod + (religiao_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "sobrevivencia_prof",
+      "label": {
+        "pt-BR": "Proficiente em Sobrevivência",
+        "en": "Survival proficiency"
+      },
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "sobrevivencia",
+      "label": {
+        "pt-BR": "Sobrevivência (SAB)",
+        "en": "Survival (WIS)"
+      },
+      "type": "number",
+      "formula": "sab_mod + (sobrevivencia_prof ? prof : 0)"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "percepcao_passiva",
+      "label": {
+        "pt-BR": "Percepção passiva",
+        "en": "Passive Perception"
+      },
+      "type": "number",
+      "formula": "10 + percepcao"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "ca",
+      "label": {
+        "pt-BR": "Classe de Armadura",
+        "en": "Armor Class"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "iniciativa",
+      "label": {
+        "pt-BR": "Iniciativa",
+        "en": "Initiative"
+      },
+      "type": "number",
+      "formula": "des_mod"
+    },
+    {
+      "group": "",
+      "visibility": "limited",
+      "key": "deslocamento",
+      "label": {
+        "pt-BR": "Deslocamento (m)",
+        "en": "Speed (m)"
+      },
+      "type": "number",
+      "default": 9
+    },
+    {
+      "group": "",
+      "visibility": "limited",
+      "key": "pv",
+      "label": {
+        "pt-BR": "Pontos de vida",
+        "en": "Hit points"
+      },
+      "type": "resource",
+      "default": 8,
+      "defaultMax": 8
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "pv_temp",
+      "label": {
+        "pt-BR": "PV temporários",
+        "en": "Temporary HP"
+      },
+      "type": "number",
+      "default": 0
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "dados_vida",
+      "label": {
+        "pt-BR": "Dados de vida",
+        "en": "Hit dice"
+      },
+      "type": "resource",
+      "default": 1,
+      "maxFormula": "nivel"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "dado_vida",
+      "label": {
+        "pt-BR": "Faces do dado de vida",
+        "en": "Hit die size"
+      },
+      "type": "number",
+      "default": 8
+    },
+    {
+      "group": "",
+      "visibility": "gm",
+      "key": "nd",
+      "label": {
+        "pt-BR": "Nível de desafio",
+        "en": "Challenge rating"
+      },
+      "type": "number",
+      "default": 1
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "prof_npc",
+      "label": {
+        "pt-BR": "Bônus de proficiência",
+        "en": "Proficiency bonus"
+      },
+      "type": "number",
+      "default": 2
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "pv_npc",
+      "label": {
+        "pt-BR": "Pontos de vida",
+        "en": "Hit points"
+      },
+      "type": "resource",
+      "default": 7,
+      "defaultMax": 7
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "ataque_npc",
+      "label": {
+        "pt-BR": "Bônus de ataque",
+        "en": "Attack bonus"
+      },
+      "type": "number",
+      "default": 4
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "dano_npc",
+      "label": {
+        "pt-BR": "Dano",
+        "en": "Damage"
+      },
+      "type": "text",
+      "default": "1d6+2"
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "tracos",
+      "label": {
+        "pt-BR": "Traços e habilidades",
+        "en": "Features and traits"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "owner",
+      "key": "notas",
+      "label": {
+        "pt-BR": "Anotações",
+        "en": "Notes"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "gm",
+      "key": "notas_mestre",
+      "label": {
+        "pt-BR": "Notas do mestre",
+        "en": "GM notes"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "dano",
+      "label": {
+        "pt-BR": "Dano",
+        "en": "Damage"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "peso",
+      "label": {
+        "pt-BR": "Peso (kg)",
+        "en": "Weight (kg)"
+      },
+      "type": "number",
+      "default": 0
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "quantidade",
+      "label": {
+        "pt-BR": "Quantidade",
+        "en": "Quantity"
+      },
+      "type": "number",
+      "default": 1
+    }
+  ],
+  "actorTypes": [
+    {
+      "id": "pc",
+      "label": {
+        "pt-BR": "Personagem",
+        "en": "Character"
+      },
+      "defaultLink": true,
+      "defaultOwnership": "limited",
+      "playerCreatable": true,
+      "fields": [
+        "classe",
+        "raca",
+        "antecedente",
+        "nivel",
+        "xp",
+        "prof",
+        "for",
+        "for_mod",
+        "des",
+        "des_mod",
+        "con",
+        "con_mod",
+        "int",
+        "int_mod",
+        "sab",
+        "sab_mod",
+        "car",
+        "car_mod",
+        "res_for_prof",
+        "res_for",
+        "res_des_prof",
+        "res_des",
+        "res_con_prof",
+        "res_con",
+        "res_int_prof",
+        "res_int",
+        "res_sab_prof",
+        "res_sab",
+        "res_car_prof",
+        "res_car",
+        "acrobacia_prof",
+        "acrobacia",
+        "adestrar_animais_prof",
+        "adestrar_animais",
+        "arcanismo_prof",
+        "arcanismo",
+        "atletismo_prof",
+        "atletismo",
+        "atuacao_prof",
+        "atuacao",
+        "enganacao_prof",
+        "enganacao",
+        "furtividade_prof",
+        "furtividade",
+        "historia_prof",
+        "historia",
+        "intimidacao_prof",
+        "intimidacao",
+        "intuicao_prof",
+        "intuicao",
+        "investigacao_prof",
+        "investigacao",
+        "medicina_prof",
+        "medicina",
+        "natureza_prof",
+        "natureza",
+        "percepcao_prof",
+        "percepcao",
+        "persuasao_prof",
+        "persuasao",
+        "prestidigitacao_prof",
+        "prestidigitacao",
+        "religiao_prof",
+        "religiao",
+        "sobrevivencia_prof",
+        "sobrevivencia",
+        "percepcao_passiva",
+        "ca",
+        "iniciativa",
+        "deslocamento",
+        "pv",
+        "pv_temp",
+        "dados_vida",
+        "dado_vida",
+        "tracos",
+        "notas"
+      ],
+      "sheet": {
+        "tabs": [
+          {
+            "id": "principal",
+            "label": {
+              "pt-BR": "Principal",
+              "en": "Main"
+            },
+            "groups": [
+              {
+                "label": {
+                  "pt-BR": "Personagem",
+                  "en": "Character"
+                },
+                "columns": 2,
+                "entries": ["classe", "raca", "antecedente", "nivel", "xp", "prof"]
+              },
+              {
+                "label": {
+                  "pt-BR": "Atributos",
+                  "en": "Abilities"
+                },
+                "columns": 3,
+                "entries": [
+                  {
+                    "field": "for",
+                    "sub": "for_mod",
+                    "roll": "teste_for"
+                  },
+                  {
+                    "field": "des",
+                    "sub": "des_mod",
+                    "roll": "teste_des"
+                  },
+                  {
+                    "field": "con",
+                    "sub": "con_mod",
+                    "roll": "teste_con"
+                  },
+                  {
+                    "field": "int",
+                    "sub": "int_mod",
+                    "roll": "teste_int"
+                  },
+                  {
+                    "field": "sab",
+                    "sub": "sab_mod",
+                    "roll": "teste_sab"
+                  },
+                  {
+                    "field": "car",
+                    "sub": "car_mod",
+                    "roll": "teste_car"
+                  }
+                ]
+              },
+              {
+                "label": {
+                  "pt-BR": "Combate",
+                  "en": "Combat"
+                },
+                "columns": 2,
+                "entries": [
+                  "ca",
+                  {
+                    "field": "iniciativa",
+                    "roll": "iniciativa"
+                  },
+                  "deslocamento",
+                  "pv_temp",
+                  "pv",
+                  "dados_vida",
+                  "dado_vida"
+                ]
+              },
+              {
+                "label": {
+                  "pt-BR": "Ações",
+                  "en": "Actions"
+                },
+                "columns": 2,
+                "entries": [
+                  {
+                    "action": "ataque_cac"
+                  },
+                  {
+                    "action": "ataque_dist"
+                  },
+                  {
+                    "action": "dado_vida"
+                  },
+                  {
+                    "action": "descanso_longo"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "pericias",
+            "label": {
+              "pt-BR": "Perícias",
+              "en": "Skills"
+            },
+            "groups": [
+              {
+                "label": {
+                  "pt-BR": "Testes de resistência",
+                  "en": "Saving throws"
+                },
+                "columns": 2,
+                "entries": [
+                  {
+                    "field": "res_for",
+                    "toggle": "res_for_prof",
+                    "roll": "res_for"
+                  },
+                  {
+                    "field": "res_des",
+                    "toggle": "res_des_prof",
+                    "roll": "res_des"
+                  },
+                  {
+                    "field": "res_con",
+                    "toggle": "res_con_prof",
+                    "roll": "res_con"
+                  },
+                  {
+                    "field": "res_int",
+                    "toggle": "res_int_prof",
+                    "roll": "res_int"
+                  },
+                  {
+                    "field": "res_sab",
+                    "toggle": "res_sab_prof",
+                    "roll": "res_sab"
+                  },
+                  {
+                    "field": "res_car",
+                    "toggle": "res_car_prof",
+                    "roll": "res_car"
+                  }
+                ]
+              },
+              {
+                "label": {
+                  "pt-BR": "Perícias",
+                  "en": "Skills"
+                },
+                "columns": 1,
+                "entries": [
+                  {
+                    "field": "acrobacia",
+                    "toggle": "acrobacia_prof",
+                    "roll": "pericia_acrobacia"
+                  },
+                  {
+                    "field": "adestrar_animais",
+                    "toggle": "adestrar_animais_prof",
+                    "roll": "pericia_adestrar_animais"
+                  },
+                  {
+                    "field": "arcanismo",
+                    "toggle": "arcanismo_prof",
+                    "roll": "pericia_arcanismo"
+                  },
+                  {
+                    "field": "atletismo",
+                    "toggle": "atletismo_prof",
+                    "roll": "pericia_atletismo"
+                  },
+                  {
+                    "field": "atuacao",
+                    "toggle": "atuacao_prof",
+                    "roll": "pericia_atuacao"
+                  },
+                  {
+                    "field": "enganacao",
+                    "toggle": "enganacao_prof",
+                    "roll": "pericia_enganacao"
+                  },
+                  {
+                    "field": "furtividade",
+                    "toggle": "furtividade_prof",
+                    "roll": "pericia_furtividade"
+                  },
+                  {
+                    "field": "historia",
+                    "toggle": "historia_prof",
+                    "roll": "pericia_historia"
+                  },
+                  {
+                    "field": "intimidacao",
+                    "toggle": "intimidacao_prof",
+                    "roll": "pericia_intimidacao"
+                  },
+                  {
+                    "field": "intuicao",
+                    "toggle": "intuicao_prof",
+                    "roll": "pericia_intuicao"
+                  },
+                  {
+                    "field": "investigacao",
+                    "toggle": "investigacao_prof",
+                    "roll": "pericia_investigacao"
+                  },
+                  {
+                    "field": "medicina",
+                    "toggle": "medicina_prof",
+                    "roll": "pericia_medicina"
+                  },
+                  {
+                    "field": "natureza",
+                    "toggle": "natureza_prof",
+                    "roll": "pericia_natureza"
+                  },
+                  {
+                    "field": "percepcao",
+                    "toggle": "percepcao_prof",
+                    "roll": "pericia_percepcao"
+                  },
+                  {
+                    "field": "persuasao",
+                    "toggle": "persuasao_prof",
+                    "roll": "pericia_persuasao"
+                  },
+                  {
+                    "field": "prestidigitacao",
+                    "toggle": "prestidigitacao_prof",
+                    "roll": "pericia_prestidigitacao"
+                  },
+                  {
+                    "field": "religiao",
+                    "toggle": "religiao_prof",
+                    "roll": "pericia_religiao"
+                  },
+                  {
+                    "field": "sobrevivencia",
+                    "toggle": "sobrevivencia_prof",
+                    "roll": "pericia_sobrevivencia"
+                  }
+                ]
+              },
+              {
+                "columns": 1,
+                "entries": ["percepcao_passiva"]
+              }
+            ]
+          },
+          {
+            "id": "notas",
+            "label": {
+              "pt-BR": "Notas",
+              "en": "Notes"
+            },
+            "groups": [
+              {
+                "columns": 1,
+                "entries": ["tracos", "notas"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "npc",
+      "label": {
+        "pt-BR": "Criatura",
+        "en": "Creature"
+      },
+      "fields": [
+        "nd",
+        "prof_npc",
+        "ca",
+        "deslocamento",
+        "pv_npc",
+        "ataque_npc",
+        "dano_npc",
+        "iniciativa",
+        "for",
+        "for_mod",
+        "des",
+        "des_mod",
+        "con",
+        "con_mod",
+        "int",
+        "int_mod",
+        "sab",
+        "sab_mod",
+        "car",
+        "car_mod",
+        "tracos",
+        "notas_mestre"
+      ],
+      "sheet": {
+        "tabs": [
+          {
+            "id": "principal",
+            "label": {
+              "pt-BR": "Principal",
+              "en": "Main"
+            },
+            "groups": [
+              {
+                "label": {
+                  "pt-BR": "Criatura",
+                  "en": "Creature"
+                },
+                "columns": 2,
+                "entries": [
+                  "ca",
+                  "pv_npc",
+                  "deslocamento",
+                  {
+                    "field": "iniciativa",
+                    "roll": "iniciativa"
+                  },
+                  "nd",
+                  "prof_npc"
+                ]
+              },
+              {
+                "label": {
+                  "pt-BR": "Atributos",
+                  "en": "Abilities"
+                },
+                "columns": 3,
+                "entries": [
+                  {
+                    "field": "for",
+                    "sub": "for_mod",
+                    "roll": "teste_for"
+                  },
+                  {
+                    "field": "des",
+                    "sub": "des_mod",
+                    "roll": "teste_des"
+                  },
+                  {
+                    "field": "con",
+                    "sub": "con_mod",
+                    "roll": "teste_con"
+                  },
+                  {
+                    "field": "int",
+                    "sub": "int_mod",
+                    "roll": "teste_int"
+                  },
+                  {
+                    "field": "sab",
+                    "sub": "sab_mod",
+                    "roll": "teste_sab"
+                  },
+                  {
+                    "field": "car",
+                    "sub": "car_mod",
+                    "roll": "teste_car"
+                  }
+                ]
+              },
+              {
+                "label": {
+                  "pt-BR": "Ataque",
+                  "en": "Attack"
+                },
+                "columns": 2,
+                "entries": [
+                  {
+                    "field": "ataque_npc",
+                    "roll": "teste_npc"
+                  },
+                  "dano_npc"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "notas",
+            "label": {
+              "pt-BR": "Notas",
+              "en": "Notes"
+            },
+            "groups": [
+              {
+                "columns": 1,
+                "entries": ["tracos", "notas_mestre"]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "itemTypes": [
+    {
+      "id": "arma",
+      "label": {
+        "pt-BR": "Arma",
+        "en": "Weapon"
+      },
+      "fields": ["dano", "peso"]
+    },
+    {
+      "id": "equipamento",
+      "label": {
+        "pt-BR": "Equipamento",
+        "en": "Gear"
+      },
+      "fields": ["peso", "quantidade"]
+    }
+  ],
+  "actions": [
+    {
+      "id": "teste_for",
+      "label": {
+        "pt-BR": "Teste de Força",
+        "en": "Strength check"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @for_mod"
+        }
+      ]
+    },
+    {
+      "id": "res_for",
+      "label": {
+        "pt-BR": "Resistência de Força",
+        "en": "Strength saving throw"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @res_for"
+        }
+      ]
+    },
+    {
+      "id": "teste_des",
+      "label": {
+        "pt-BR": "Teste de Destreza",
+        "en": "Dexterity check"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @des_mod"
+        }
+      ]
+    },
+    {
+      "id": "res_des",
+      "label": {
+        "pt-BR": "Resistência de Destreza",
+        "en": "Dexterity saving throw"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @res_des"
+        }
+      ]
+    },
+    {
+      "id": "teste_con",
+      "label": {
+        "pt-BR": "Teste de Constituição",
+        "en": "Constitution check"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @con_mod"
+        }
+      ]
+    },
+    {
+      "id": "res_con",
+      "label": {
+        "pt-BR": "Resistência de Constituição",
+        "en": "Constitution saving throw"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @res_con"
+        }
+      ]
+    },
+    {
+      "id": "teste_int",
+      "label": {
+        "pt-BR": "Teste de Inteligência",
+        "en": "Intelligence check"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @int_mod"
+        }
+      ]
+    },
+    {
+      "id": "res_int",
+      "label": {
+        "pt-BR": "Resistência de Inteligência",
+        "en": "Intelligence saving throw"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @res_int"
+        }
+      ]
+    },
+    {
+      "id": "teste_sab",
+      "label": {
+        "pt-BR": "Teste de Sabedoria",
+        "en": "Wisdom check"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @sab_mod"
+        }
+      ]
+    },
+    {
+      "id": "res_sab",
+      "label": {
+        "pt-BR": "Resistência de Sabedoria",
+        "en": "Wisdom saving throw"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @res_sab"
+        }
+      ]
+    },
+    {
+      "id": "teste_car",
+      "label": {
+        "pt-BR": "Teste de Carisma",
+        "en": "Charisma check"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @car_mod"
+        }
+      ]
+    },
+    {
+      "id": "res_car",
+      "label": {
+        "pt-BR": "Resistência de Carisma",
+        "en": "Charisma saving throw"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @res_car"
+        }
+      ]
+    },
+    {
+      "id": "pericia_acrobacia",
+      "label": {
+        "pt-BR": "Acrobacia",
+        "en": "Acrobatics"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @acrobacia"
+        }
+      ]
+    },
+    {
+      "id": "pericia_adestrar_animais",
+      "label": {
+        "pt-BR": "Adestrar animais",
+        "en": "Animal Handling"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @adestrar_animais"
+        }
+      ]
+    },
+    {
+      "id": "pericia_arcanismo",
+      "label": {
+        "pt-BR": "Arcanismo",
+        "en": "Arcana"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @arcanismo"
+        }
+      ]
+    },
+    {
+      "id": "pericia_atletismo",
+      "label": {
+        "pt-BR": "Atletismo",
+        "en": "Athletics"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @atletismo"
+        }
+      ]
+    },
+    {
+      "id": "pericia_atuacao",
+      "label": {
+        "pt-BR": "Atuação",
+        "en": "Performance"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @atuacao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_enganacao",
+      "label": {
+        "pt-BR": "Enganação",
+        "en": "Deception"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @enganacao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_furtividade",
+      "label": {
+        "pt-BR": "Furtividade",
+        "en": "Stealth"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @furtividade"
+        }
+      ]
+    },
+    {
+      "id": "pericia_historia",
+      "label": {
+        "pt-BR": "História",
+        "en": "History"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @historia"
+        }
+      ]
+    },
+    {
+      "id": "pericia_intimidacao",
+      "label": {
+        "pt-BR": "Intimidação",
+        "en": "Intimidation"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @intimidacao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_intuicao",
+      "label": {
+        "pt-BR": "Intuição",
+        "en": "Insight"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @intuicao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_investigacao",
+      "label": {
+        "pt-BR": "Investigação",
+        "en": "Investigation"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @investigacao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_medicina",
+      "label": {
+        "pt-BR": "Medicina",
+        "en": "Medicine"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @medicina"
+        }
+      ]
+    },
+    {
+      "id": "pericia_natureza",
+      "label": {
+        "pt-BR": "Natureza",
+        "en": "Nature"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @natureza"
+        }
+      ]
+    },
+    {
+      "id": "pericia_percepcao",
+      "label": {
+        "pt-BR": "Percepção",
+        "en": "Perception"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @percepcao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_persuasao",
+      "label": {
+        "pt-BR": "Persuasão",
+        "en": "Persuasion"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @persuasao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_prestidigitacao",
+      "label": {
+        "pt-BR": "Prestidigitação",
+        "en": "Sleight of Hand"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @prestidigitacao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_religiao",
+      "label": {
+        "pt-BR": "Religião",
+        "en": "Religion"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @religiao"
+        }
+      ]
+    },
+    {
+      "id": "pericia_sobrevivencia",
+      "label": {
+        "pt-BR": "Sobrevivência",
+        "en": "Survival"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @sobrevivencia"
+        }
+      ]
+    },
+    {
+      "id": "iniciativa",
+      "label": {
+        "pt-BR": "Iniciativa",
+        "en": "Initiative"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @iniciativa"
+        }
+      ]
+    },
+    {
+      "id": "ataque_cac",
+      "label": {
+        "pt-BR": "Ataque corpo a corpo",
+        "en": "Melee attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @for_mod + @prof"
+        }
+      ]
+    },
+    {
+      "id": "ataque_dist",
+      "label": {
+        "pt-BR": "Ataque à distância",
+        "en": "Ranged attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @des_mod + @prof"
+        }
+      ]
+    },
+    {
+      "id": "dado_vida",
+      "label": {
+        "pt-BR": "Gastar dado de vida",
+        "en": "Spend a hit die"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d@dado_vida + @con_mod"
+        },
+        {
+          "type": "modify",
+          "path": "dados_vida.value",
+          "op": "sub",
+          "value": "1",
+          "min": "0"
+        },
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "add",
+          "value": "_cfg.dv_medio ? floor(dado_vida / 2) + 1 + con_mod : max(0, _roll)",
+          "max": "pv.max"
+        },
+        {
+          "type": "message",
+          "text": {
+            "pt-BR": "{name} gasta um dado de vida e fica com {pv.value}/{pv.max} PV.",
+            "en": "{name} spends a hit die: {pv.value}/{pv.max} HP."
+          }
+        }
+      ]
+    },
+    {
+      "id": "descanso_longo",
+      "label": {
+        "pt-BR": "Descanso longo",
+        "en": "Long rest"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "set",
+          "value": "pv.max"
+        },
+        {
+          "type": "modify",
+          "path": "pv_temp",
+          "op": "set",
+          "value": "0"
+        },
+        {
+          "type": "modify",
+          "path": "dados_vida.value",
+          "op": "add",
+          "value": "max(1, floor(nivel / 2))",
+          "max": "dados_vida.max"
+        },
+        {
+          "type": "message",
+          "text": {
+            "pt-BR": "{name} termina um descanso longo.",
+            "en": "{name} finishes a long rest."
+          }
+        }
+      ]
+    },
+    {
+      "id": "teste_npc",
+      "label": {
+        "pt-BR": "Ataque",
+        "en": "Attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @ataque_npc"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "dv_medio",
+      "label": {
+        "pt-BR": "Dado de vida: usar o valor médio em vez de rolar",
+        "en": "Hit dice: use the average instead of rolling"
+      },
+      "type": "boolean",
+      "default": false
+    }
+  ]
+}
