@@ -1,0 +1,654 @@
+import {
+  Application,
+  Assets,
+  Container,
+  Graphics,
+  RenderTexture,
+  Sprite,
+  Text,
+  type Texture,
+} from 'pixi.js';
+import type { FogOp, FogState, SceneDto, TokenDto } from '@vttrpg/shared';
+
+export type Tool = 'select' | 'ruler' | 'ping' | 'fogReveal' | 'fogHide';
+type Point = { x: number; y: number };
+
+export interface RendererCallbacks {
+  canMove(token: TokenDto): boolean;
+  onSelect(tokenId: number | null): void;
+  onTokenMove(token: TokenDto, x: number, y: number): void;
+  onPing(point: Point): void;
+  onRuler(points: Point[] | null): void;
+  onFogRect(op: FogOp): void;
+}
+
+interface TokenView {
+  dto: TokenDto;
+  key: string;
+  view: Container;
+}
+
+type Gesture =
+  | { kind: 'pan'; start: Point; origin: Point }
+  | { kind: 'drag'; view: TokenView; grab: Point; start: Point }
+  | { kind: 'ruler'; from: Point; to: Point }
+  | { kind: 'fog'; from: Point; to: Point; t: FogOp['t'] };
+
+const FOG_COLOR = 0x0b0a10;
+const MAX_FOG_TEXTURE = 2048;
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 5;
+
+/** Cor "#rrggbb" ou "hsl(...)" para número/strings aceitas pelo Pixi. */
+const color = (c: string) => c;
+
+/**
+ * Desenha a cena com PixiJS. Não conhece rede nem store: recebe estado
+ * (cena, tokens) e devolve intenções por callbacks.
+ */
+export class MapRenderer {
+  private readonly world = new Container();
+  private readonly background = new Graphics();
+  private mapSprite: Sprite | null = null;
+  private readonly grid = new Graphics();
+  private readonly layers = {
+    map: new Container(),
+    tokens: new Container(),
+    gm: new Container(),
+  };
+  private readonly fogSprite = new Sprite();
+  private fogTexture: RenderTexture | null = null;
+  private fogScale = 1;
+  private readonly overlay = new Container();
+  private readonly gestureGfx = new Graphics();
+  private readonly gestureLabel = new Text({ text: '', style: { fill: '#ffffff', fontSize: 16 } });
+  private readonly remoteRulers = new Map<number, { gfx: Graphics; label: Text }>();
+  private readonly selection = new Graphics();
+
+  private scene: SceneDto | null = null;
+  private isGm = false;
+  private tokens = new Map<number, TokenView>();
+  private selectedId: number | null = null;
+  private tool: Tool = 'select';
+  private gesture: Gesture | null = null;
+  private mapLoad = 0;
+  private lastRulerSent = 0;
+  private destroyed = false;
+
+  private constructor(
+    private readonly app: Application,
+    private readonly host: HTMLElement,
+    private readonly cb: RendererCallbacks,
+  ) {
+    app.stage.addChild(this.world);
+    this.world.addChild(
+      this.background,
+      this.grid,
+      this.layers.map,
+      this.layers.tokens,
+      this.layers.gm,
+      this.fogSprite,
+      this.selection,
+      this.overlay,
+    );
+    this.overlay.addChild(this.gestureGfx, this.gestureLabel);
+    this.bindInput();
+  }
+
+  static async create(host: HTMLElement, cb: RendererCallbacks): Promise<MapRenderer> {
+    const app = new Application();
+    await app.init({
+      resizeTo: host,
+      background: '#0e0d12',
+      antialias: true,
+      autoDensity: true,
+      resolution: window.devicePixelRatio || 1,
+    });
+    host.appendChild(app.canvas);
+    app.canvas.style.display = 'block';
+    app.canvas.style.touchAction = 'none';
+    return new MapRenderer(app, host, cb);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.fogTexture?.destroy(true);
+    this.app.destroy(true, { children: true });
+  }
+
+  // ---------- Estado vindo de fora ----------
+
+  setScene(scene: SceneDto | null, isGm: boolean): void {
+    const prev = this.scene;
+    this.scene = scene;
+    this.isGm = isGm;
+    if (!scene) {
+      this.world.visible = false;
+      return;
+    }
+    this.world.visible = true;
+
+    this.background
+      .clear()
+      .rect(0, 0, scene.width, scene.height)
+      .fill(color(scene.backgroundColor));
+    this.drawGrid(scene);
+
+    if (
+      !prev ||
+      prev.mapUrl !== scene.mapUrl ||
+      prev.width !== scene.width ||
+      prev.height !== scene.height
+    ) {
+      void this.loadMap(scene);
+    }
+    this.renderFog(scene.fog);
+    if (
+      !prev ||
+      prev.id !== scene.id ||
+      prev.width !== scene.width ||
+      prev.height !== scene.height
+    ) {
+      this.centerView();
+    }
+    // Tamanho dos tokens depende da grade.
+    if (prev && prev.gridSize !== scene.gridSize) {
+      for (const tv of this.tokens.values()) this.rebuildToken(tv);
+    }
+    this.drawSelection();
+  }
+
+  setTokens(list: TokenDto[]): void {
+    const seen = new Set<number>();
+    for (const dto of list) {
+      seen.add(dto.id);
+      const existing = this.tokens.get(dto.id);
+      if (!existing) {
+        const tv: TokenView = { dto, key: '', view: new Container() };
+        this.tokens.set(dto.id, tv);
+        this.rebuildToken(tv);
+        continue;
+      }
+      const dragging = this.gesture?.kind === 'drag' && this.gesture.view === existing;
+      const prevKey = existing.key;
+      existing.dto = dto;
+      if (tokenKey(dto) !== prevKey) this.rebuildToken(existing);
+      else if (!dragging) existing.view.position.set(dto.x, dto.y);
+    }
+    for (const [id, tv] of this.tokens) {
+      if (!seen.has(id)) {
+        tv.view.destroy({ children: true });
+        this.tokens.delete(id);
+      }
+    }
+    this.drawSelection();
+  }
+
+  setSelected(id: number | null): void {
+    this.selectedId = id;
+    this.drawSelection();
+  }
+
+  setTool(tool: Tool): void {
+    this.tool = tool;
+    this.app.canvas.style.cursor = tool === 'select' ? 'default' : 'crosshair';
+  }
+
+  /** Centro da tela em coordenadas da cena (onde criar tokens novos). */
+  viewCenter(): Point {
+    return this.toWorld({ x: this.host.clientWidth / 2, y: this.host.clientHeight / 2 });
+  }
+
+  centerView(): void {
+    const scene = this.scene;
+    if (!scene) return;
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 600;
+    const scale = clamp(Math.min(w / scene.width, h / scene.height) * 0.95, MIN_ZOOM, MAX_ZOOM);
+    this.world.scale.set(scale);
+    this.world.position.set((w - scene.width * scale) / 2, (h - scene.height * scale) / 2);
+  }
+
+  showPing(point: Point, pingColor: string): void {
+    const g = new Graphics();
+    g.position.set(point.x, point.y);
+    this.overlay.addChild(g);
+    const radius = (this.scene?.gridSize ?? 70) * 0.8;
+    let elapsed = 0;
+    const tick = (t: { deltaMS: number }) => {
+      elapsed += t.deltaMS;
+      const p = elapsed / 1600;
+      if (p >= 1 || this.destroyed) {
+        this.app.ticker.remove(tick);
+        g.destroy();
+        return;
+      }
+      g.clear();
+      for (const k of [0, 0.33]) {
+        const q = (p + k) % 1;
+        g.circle(0, 0, radius * (0.2 + q)).stroke({
+          width: 4 / this.world.scale.x,
+          color: pingColor,
+          alpha: 1 - q,
+        });
+      }
+    };
+    this.app.ticker.add(tick);
+  }
+
+  showRemoteRuler(userId: number, points: Point[] | null, rulerColor: string): void {
+    let r = this.remoteRulers.get(userId);
+    if (!points) {
+      r?.gfx.destroy();
+      r?.label.destroy();
+      this.remoteRulers.delete(userId);
+      return;
+    }
+    if (!r) {
+      r = {
+        gfx: new Graphics(),
+        label: new Text({ text: '', style: { fill: '#ffffff', fontSize: 16 } }),
+      };
+      this.overlay.addChild(r.gfx, r.label);
+      this.remoteRulers.set(userId, r);
+    }
+    this.drawRuler(r.gfx, r.label, points, rulerColor);
+  }
+
+  // ---------- Desenho ----------
+
+  private drawGrid(scene: SceneDto): void {
+    this.grid.clear();
+    if (scene.gridType === 'none') return;
+    const s = scene.gridSize;
+    for (let x = 0; x <= scene.width; x += s) this.grid.moveTo(x, 0).lineTo(x, scene.height);
+    for (let y = 0; y <= scene.height; y += s) this.grid.moveTo(0, y).lineTo(scene.width, y);
+    this.grid.stroke({ width: 1, color: color(scene.gridColor), alpha: 0.35 });
+  }
+
+  private async loadMap(scene: SceneDto): Promise<void> {
+    const ticket = ++this.mapLoad;
+    this.mapSprite?.destroy();
+    this.mapSprite = null;
+    if (!scene.mapUrl) return;
+    try {
+      // URL sem extensão: força o parser de textura.
+      const texture = await Assets.load<Texture>({ src: scene.mapUrl, parser: 'texture' });
+      if (ticket !== this.mapLoad || this.destroyed || !texture) return;
+      const sprite = new Sprite(texture);
+      sprite.width = scene.width;
+      sprite.height = scene.height;
+      this.mapSprite = sprite;
+      this.world.addChildAt(sprite, this.world.getChildIndex(this.background) + 1);
+    } catch (err) {
+      console.error('falha ao carregar o mapa', err);
+    }
+  }
+
+  private renderFog(fog: FogState): void {
+    const scene = this.scene!;
+    this.fogSprite.visible = fog.enabled;
+    if (!fog.enabled) return;
+    const scale = Math.min(1, MAX_FOG_TEXTURE / Math.max(scene.width, scene.height));
+    const tw = Math.ceil(scene.width * scale);
+    const th = Math.ceil(scene.height * scale);
+    if (!this.fogTexture || this.fogTexture.width !== tw || this.fogTexture.height !== th) {
+      this.fogTexture?.destroy(true);
+      this.fogTexture = RenderTexture.create({ width: tw, height: th });
+      this.fogSprite.texture = this.fogTexture;
+    }
+    this.fogScale = scale;
+
+    // A raiz do render ignora o próprio blendMode: as formas ficam num filho.
+    const root = new Container();
+    const inner = new Container();
+    inner.scale.set(scale);
+    root.addChild(inner);
+    inner.addChild(new Graphics().rect(0, 0, scene.width, scene.height).fill(FOG_COLOR));
+    for (const op of fog.ops) {
+      const g = new Graphics().rect(op.x, op.y, op.w, op.h).fill(FOG_COLOR);
+      if (op.t === 'reveal') g.blendMode = 'erase';
+      inner.addChild(g);
+    }
+    this.app.renderer.render({ container: root, target: this.fogTexture, clear: true });
+    root.destroy({ children: true });
+
+    this.fogSprite.scale.set(1 / this.fogScale);
+    // O mestre enxerga através da névoa; jogadores não.
+    this.fogSprite.alpha = this.isGm ? 0.5 : 1;
+  }
+
+  private rebuildToken(tv: TokenView): void {
+    const grid = this.scene?.gridSize ?? 70;
+    const { dto } = tv;
+    const w = dto.width * grid;
+    const h = dto.height * grid;
+    tv.view.removeChildren().forEach((c) => c.destroy({ children: true }));
+    tv.key = tokenKey(dto);
+
+    const body = new Graphics().ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2).fill(color(dto.color));
+    body
+      .ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2)
+      .stroke({ width: 3, color: '#ffffff', alpha: 0.85 });
+    tv.view.addChild(body);
+
+    if (dto.imageUrl) {
+      const url = dto.imageUrl;
+      void Assets.load<Texture>({ src: url, parser: 'texture' }).then((texture) => {
+        if (!texture || this.destroyed || tv.key !== tokenKey(dto) || tv.view.destroyed) return;
+        const sprite = new Sprite(texture);
+        sprite.width = w;
+        sprite.height = h;
+        body.visible = false;
+        tv.view.addChildAt(sprite, 0);
+      });
+    } else {
+      const initials = new Text({
+        text: initialsOf(dto.name),
+        style: {
+          fill: '#ffffff',
+          fontSize: Math.max(12, Math.min(w, h) * 0.35),
+          fontWeight: '700',
+        },
+      });
+      initials.anchor.set(0.5);
+      initials.position.set(w / 2, h / 2);
+      tv.view.addChild(initials);
+    }
+
+    const label = new Text({
+      text: dto.name,
+      style: {
+        fill: '#ffffff',
+        fontSize: Math.max(11, grid * 0.2),
+        stroke: { color: '#000000', width: 3 },
+      },
+    });
+    label.anchor.set(0.5, 0);
+    label.position.set(w / 2, h + 2);
+    tv.view.addChild(label);
+
+    tv.view.alpha = dto.layer === 'gm' ? 0.5 : 1;
+    tv.view.position.set(dto.x, dto.y);
+    const parent = this.layers[dto.layer];
+    if (tv.view.parent !== parent) parent.addChild(tv.view);
+  }
+
+  private drawSelection(): void {
+    this.selection.clear();
+    const tv = this.selectedId !== null ? this.tokens.get(this.selectedId) : undefined;
+    if (!tv || !this.scene) return;
+    const grid = this.scene.gridSize;
+    const pad = 4;
+    this.selection
+      .rect(
+        tv.view.x - pad,
+        tv.view.y - pad,
+        tv.dto.width * grid + pad * 2,
+        tv.dto.height * grid + pad * 2,
+      )
+      .stroke({ width: 2 / this.world.scale.x, color: '#facc15' });
+  }
+
+  private drawRuler(gfx: Graphics, label: Text, points: Point[], rulerColor: string): void {
+    const scene = this.scene;
+    gfx.clear();
+    if (!scene || points.length < 2) {
+      label.text = '';
+      return;
+    }
+    const width = 3 / this.world.scale.x;
+    gfx.moveTo(points[0]!.x, points[0]!.y);
+    let px = 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      gfx.lineTo(b.x, b.y);
+      px += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    gfx.stroke({ width, color: rulerColor });
+    for (const p of points) gfx.circle(p.x, p.y, 5 / this.world.scale.x).fill(rulerColor);
+    const distance = (px / scene.gridSize) * scene.gridDistance;
+    const end = points[points.length - 1]!;
+    label.text = `${formatNumber(distance)} ${scene.gridUnits}`;
+    label.scale.set(1 / this.world.scale.x);
+    label.position.set(end.x + 10 / this.world.scale.x, end.y + 10 / this.world.scale.x);
+  }
+
+  // ---------- Entrada ----------
+
+  private toWorld(screen: Point): Point {
+    return {
+      x: (screen.x - this.world.x) / this.world.scale.x,
+      y: (screen.y - this.world.y) / this.world.scale.y,
+    };
+  }
+
+  private screenPoint(e: PointerEvent | WheelEvent): Point {
+    const r = this.app.canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  private hitToken(p: Point): TokenView | null {
+    const grid = this.scene?.gridSize ?? 70;
+    // De cima para baixo: camada do mestre, tokens, mapa.
+    const order = [this.layers.gm, this.layers.tokens, this.layers.map];
+    for (const layer of order) {
+      for (let i = layer.children.length - 1; i >= 0; i--) {
+        const child = layer.children[i];
+        const tv = [...this.tokens.values()].find((t) => t.view === child);
+        if (!tv) continue;
+        const { x, y } = tv.view;
+        if (
+          p.x >= x &&
+          p.x <= x + tv.dto.width * grid &&
+          p.y >= y &&
+          p.y <= y + tv.dto.height * grid
+        ) {
+          return tv;
+        }
+      }
+    }
+    return null;
+  }
+
+  private snap(p: Point, toCenter: boolean): Point {
+    const g = this.scene?.gridSize ?? 70;
+    if (this.scene?.gridType === 'none') return p;
+    const off = toCenter ? g / 2 : 0;
+    return {
+      x: Math.floor(p.x / g) * g + off,
+      y: Math.floor(p.y / g) * g + off,
+    };
+  }
+
+  private bindInput(): void {
+    const canvas = this.app.canvas;
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    canvas.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    canvas.addEventListener('pointermove', (e) => this.onPointerMove(e));
+    canvas.addEventListener('pointerup', (e) => this.onPointerUp(e));
+    canvas.addEventListener('pointercancel', () => this.cancelGesture());
+  }
+
+  private onWheel(e: WheelEvent): void {
+    e.preventDefault();
+    const screen = this.screenPoint(e);
+    const before = this.toWorld(screen);
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const scale = clamp(this.world.scale.x * factor, MIN_ZOOM, MAX_ZOOM);
+    this.world.scale.set(scale);
+    this.world.position.set(screen.x - before.x * scale, screen.y - before.y * scale);
+    this.drawSelection();
+  }
+
+  private onPointerDown(e: PointerEvent): void {
+    if (!this.scene) return;
+    this.app.canvas.setPointerCapture(e.pointerId);
+    const screen = this.screenPoint(e);
+    const p = this.toWorld(screen);
+    const panGesture = (): Gesture => ({
+      kind: 'pan',
+      start: screen,
+      origin: { x: this.world.x, y: this.world.y },
+    });
+
+    if (e.button === 1 || e.button === 2) {
+      this.gesture = panGesture();
+      return;
+    }
+    if (e.button !== 0) return;
+
+    if (e.altKey || this.tool === 'ping') {
+      this.cb.onPing(p);
+      return;
+    }
+    switch (this.tool) {
+      case 'select': {
+        const hit = this.hitToken(p);
+        this.cb.onSelect(hit?.dto.id ?? null);
+        if (hit && this.cb.canMove(hit.dto)) {
+          this.gesture = {
+            kind: 'drag',
+            view: hit,
+            grab: { x: p.x - hit.view.x, y: p.y - hit.view.y },
+            start: { x: hit.view.x, y: hit.view.y },
+          };
+        } else this.gesture = panGesture();
+        break;
+      }
+      case 'ruler': {
+        const from = e.shiftKey ? p : this.snap(p, true);
+        this.gesture = { kind: 'ruler', from, to: from };
+        break;
+      }
+      case 'fogReveal':
+      case 'fogHide': {
+        const from = e.shiftKey ? p : this.snap(p, false);
+        this.gesture = {
+          kind: 'fog',
+          from,
+          to: from,
+          t: this.tool === 'fogReveal' ? 'reveal' : 'hide',
+        };
+        break;
+      }
+    }
+  }
+
+  private onPointerMove(e: PointerEvent): void {
+    const g = this.gesture;
+    if (!g) return;
+    const screen = this.screenPoint(e);
+    const p = this.toWorld(screen);
+    switch (g.kind) {
+      case 'pan':
+        this.world.position.set(
+          g.origin.x + screen.x - g.start.x,
+          g.origin.y + screen.y - g.start.y,
+        );
+        break;
+      case 'drag':
+        g.view.view.position.set(p.x - g.grab.x, p.y - g.grab.y);
+        this.drawSelection();
+        break;
+      case 'ruler': {
+        g.to = e.shiftKey ? p : this.snap(p, true);
+        this.drawRuler(this.gestureGfx, this.gestureLabel, [g.from, g.to], '#facc15');
+        const now = performance.now();
+        if (now - this.lastRulerSent > 80) {
+          this.lastRulerSent = now;
+          this.cb.onRuler([g.from, g.to]);
+        }
+        break;
+      }
+      case 'fog': {
+        g.to = e.shiftKey ? p : this.snap(p, false);
+        const r = fogRect(g.from, g.to, e.shiftKey ? 0 : (this.scene?.gridSize ?? 0));
+        this.gestureGfx
+          .clear()
+          .rect(r.x, r.y, r.w, r.h)
+          .fill({ color: g.t === 'reveal' ? '#22c55e' : '#ef4444', alpha: 0.2 })
+          .stroke({
+            width: 2 / this.world.scale.x,
+            color: g.t === 'reveal' ? '#22c55e' : '#ef4444',
+          });
+        break;
+      }
+    }
+  }
+
+  private onPointerUp(e: PointerEvent): void {
+    const g = this.gesture;
+    this.gesture = null;
+    if (!g) return;
+    switch (g.kind) {
+      case 'drag': {
+        const raw = { x: g.view.view.x, y: g.view.view.y };
+        // Encaixa na grade pelo centro do token (Shift solta livre).
+        const grid = this.scene?.gridSize ?? 70;
+        const snapped =
+          e.shiftKey || this.scene?.gridType === 'none'
+            ? raw
+            : { x: Math.round(raw.x / grid) * grid, y: Math.round(raw.y / grid) * grid };
+        g.view.view.position.set(snapped.x, snapped.y);
+        this.drawSelection();
+        if (snapped.x !== g.start.x || snapped.y !== g.start.y) {
+          this.cb.onTokenMove(g.view.dto, snapped.x, snapped.y);
+        }
+        break;
+      }
+      case 'ruler':
+        this.gestureGfx.clear();
+        this.gestureLabel.text = '';
+        this.cb.onRuler(null);
+        break;
+      case 'fog': {
+        this.gestureGfx.clear();
+        const r = fogRect(g.from, g.to, e.shiftKey ? 0 : (this.scene?.gridSize ?? 0));
+        if (r.w >= 1 && r.h >= 1) this.cb.onFogRect({ t: g.t, ...r });
+        break;
+      }
+      case 'pan':
+        break;
+    }
+  }
+
+  private cancelGesture(): void {
+    const g = this.gesture;
+    this.gesture = null;
+    if (g?.kind === 'drag') g.view.view.position.set(g.start.x, g.start.y);
+    this.gestureGfx.clear();
+    this.gestureLabel.text = '';
+  }
+}
+
+function tokenKey(t: TokenDto): string {
+  return [t.name, t.color, t.imageUrl, t.width, t.height, t.layer].join('|');
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+function formatNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+/** Retângulo normalizado; com grade, inclui a célula onde o arraste terminou. */
+function fogRect(a: Point, b: Point, cell: number) {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(Math.abs(b.x - a.x) + cell, 1),
+    h: Math.max(Math.abs(b.y - a.y) + cell, 1),
+  };
+}

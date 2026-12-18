@@ -35,5 +35,10 @@ export default typescriptEslint.config(
       parserOptions: { parser: typescriptEslint.parser },
     },
   },
+  {
+    // Testes lidam com JSON de resposta sem tipo: `any` ali é aceitável.
+    files: ['**/test/**/*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
   eslintConfigPrettier,
 );

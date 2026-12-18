@@ -23,7 +23,19 @@ make seed         # (opcional) dados de exemplo
 make dev          # servidor (porta 3000) + web (porta 5180) em modo watch
 ```
 
-Abra http://localhost:5180. A página mostra o estado do servidor e tem uma rolagem de teste.
+Abra http://localhost:5180, crie uma conta e uma campanha, gere um convite e mande o link para os amigos. Depois entre em **Entrar na mesa**. O estado do servidor fica em `/status`.
+
+### Na mesa
+
+| Ação                  | Como                                                                  |
+| --------------------- | --------------------------------------------------------------------- |
+| Mover o mapa / zoom   | arrastar com botão direito ou do meio (ou o fundo) / roda do mouse    |
+| Mover token           | arrastar (encaixa na grade; com Shift fica livre)                     |
+| Régua / ping          | `R` e arrastar / `P` e clicar, ou Alt+clique                          |
+| Rolar dados           | `/r 1d20+5 # Ataque`; `/gr` só para o mestre, `/br` às cegas          |
+| Sussurrar             | `/w Nome da pessoa texto`                                             |
+| Névoa (mestre)        | aba **Cenas** → ativar → ferramentas ☀ revelar / ☁ esconder no mapa   |
+| Token oculto (mestre) | camada **Mestre (oculto)** no token: jogadores não recebem nem o dado |
 
 ## Serviços de dev
 
@@ -35,7 +47,7 @@ Abra http://localhost:5180. A página mostra o estado do servidor e tem uma rola
 | Redis      | `localhost:6380`                                    | —                                                      |
 | MinIO (S3) | API `localhost:9000`, console http://localhost:9001 | `vttrpg` / `vttrpg-dev-secret`, bucket `vttrpg-assets` |
 | Mailpit    | SMTP `localhost:1025`, UI http://localhost:8025     | —                                                      |
-| API        | http://localhost:3000 (`/health`)                   | —                                                      |
+| API        | http://localhost:3000 (`/health`), porta `API_PORT` | —                                                      |
 | Web        | http://localhost:5180 (proxy `/api` → API)          | —                                                      |
 
 Todas as portas escutam só em `127.0.0.1`, para que as senhas fixas não fiquem expostas na rede. As portas do host saem do `.env`. O MySQL e o Redis usam 3307 e 6380 porque 3306 e 6379 costumam estar ocupadas por outros projetos.
@@ -76,6 +88,28 @@ systems/         Sistemas de RPG como pacotes de dados (a partir do M2)
 docker/          Scripts de init do MySQL de dev
 docs/            Arquitetura, ADRs, roteiro e revisão da spec
 ```
+
+## Produção (rascunho)
+
+A API responde na raiz (`/auth`, `/campaigns`, `/socket.io`…) e o front é estático (`apps/web/dist`). Um proxy reverso junta os dois no mesmo domínio, que é o que o cookie de sessão (`SameSite=Lax`) e a checagem de origem esperam. Exemplo com Caddy:
+
+```
+mesa.exemplo.com {
+  handle_path /api/* {
+    reverse_proxy 127.0.0.1:3000
+  }
+  handle /socket.io/* {
+    reverse_proxy 127.0.0.1:3000
+  }
+  handle {
+    root * /srv/vttrpg/apps/web/dist
+    try_files {path} /index.html
+    file_server
+  }
+}
+```
+
+Variáveis essenciais: `NODE_ENV=production`, `WEB_ORIGIN=https://mesa.exemplo.com`, `DATABASE_URL`, `REDIS_URL` e `STORAGE_DRIVER` (`s3` ou `local` com `LOCAL_STORAGE_DIR`). Rode `node apps/server/dist/db/migrate.js` antes de subir `node apps/server/dist/index.js`.
 
 ## Licença
 

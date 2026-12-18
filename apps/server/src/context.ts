@@ -1,0 +1,30 @@
+import type { Redis } from 'ioredis';
+import type { SessionStore } from './auth/sessions.js';
+import type { Config } from './config.js';
+import type { Database } from './db/client.js';
+import type { Storage } from './storage/storage.js';
+
+/**
+ * Avisos das rotas HTTP para quem está conectado em tempo real. Fica opcional
+ * para que o HTTP funcione (e seja testável) sem Socket.IO.
+ */
+export interface RealtimeNotifier {
+  /** Papel mudou, entrou ou saiu alguém: ajusta as salas e avisa a mesa. */
+  membershipChanged(campaignId: number, userId: number): Promise<void>;
+  campaignChanged(campaign: {
+    id: number;
+    name: string;
+    status: string;
+    activeSceneId: number | null;
+  }): void;
+}
+
+/** Dependências compartilhadas por rotas HTTP e handlers de tempo real. */
+export interface AppContext {
+  config: Config;
+  db: Database;
+  redis: Redis;
+  sessions: SessionStore;
+  storage: Storage;
+  realtime?: RealtimeNotifier;
+}

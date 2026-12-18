@@ -1,28 +1,41 @@
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { Redis } from 'ioredis';
-import type { Config } from './config.js';
-import type { Database } from './db/client.js';
+import { MAX_ASSET_BYTES } from '@vttrpg/shared';
+import type { AppContext } from './context.js';
+import { registerAssetRoutes } from './http/asset-routes.js';
+import { registerAuthHook } from './http/auth-hook.js';
+import { registerAuthRoutes } from './http/auth-routes.js';
+import { registerCampaignRoutes } from './http/campaign-routes.js';
+import { registerErrorHandler } from './http/errors.js';
+import { registerInviteRoutes } from './http/invite-routes.js';
 import { registerHealthRoutes } from './routes/health.js';
 
-export const VERSION = '0.0.0';
+export const VERSION = '0.1.0';
 
-export interface AppDeps {
-  config: Config;
-  db: Database;
-  redis: Redis;
-}
-
-export async function buildApp({ config, db, redis }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
+  const { config } = ctx;
   const app = Fastify({
     logger:
       config.NODE_ENV === 'development'
         ? { level: config.LOG_LEVEL, transport: { target: 'pino-pretty' } }
         : { level: config.LOG_LEVEL },
+    // Atrás de proxy reverso (Caddy/nginx) o IP real vem do X-Forwarded-For.
+    trustProxy: config.NODE_ENV === 'production',
   });
 
+  registerErrorHandler(app);
   await app.register(cors, { origin: config.WEB_ORIGIN, credentials: true });
-  registerHealthRoutes(app, { db, redis, version: VERSION });
+  await app.register(cookie);
+  await app.register(multipart, { limits: { fileSize: MAX_ASSET_BYTES, files: 1 } });
+  registerAuthHook(app, ctx);
+
+  registerHealthRoutes(app, { db: ctx.db, redis: ctx.redis, version: VERSION });
+  registerAuthRoutes(app, ctx);
+  registerCampaignRoutes(app, ctx);
+  registerInviteRoutes(app, ctx);
+  registerAssetRoutes(app, ctx);
 
   return app;
 }

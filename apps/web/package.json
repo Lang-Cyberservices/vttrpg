@@ -14,6 +14,8 @@
     "@vttrpg/dice": "*",
     "@vttrpg/shared": "*",
     "pinia": "^4.1.1",
+    "pixi.js": "^8.23.0",
+    "socket.io-client": "^4.8.4",
     "vue": "^3.5.48",
     "vue-i18n": "^11.5.2",
     "vue-router": "^5.7.5"

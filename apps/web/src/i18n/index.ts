@@ -20,6 +20,16 @@ export const i18n = createI18n({
   locale: initialLocale(),
   fallbackLocale: 'en',
   messages: { 'pt-BR': ptBR, en },
+  datetimeFormats: {
+    'pt-BR': {
+      short: { dateStyle: 'short', timeStyle: 'short' },
+      time: { hour: '2-digit', minute: '2-digit' },
+    },
+    en: {
+      short: { dateStyle: 'short', timeStyle: 'short' },
+      time: { hour: '2-digit', minute: '2-digit' },
+    },
+  },
 });
 
 export function setLocale(locale: SupportedLocale): void {

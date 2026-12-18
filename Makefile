@@ -31,8 +31,8 @@ db-up: .env ## Sobe só o MySQL e espera ficar saudável
 	$(COMPOSE) up -d --wait mysql
 
 .PHONY: test-infra
-test-infra: .env ## Sobe só o que os testes de integração usam (MySQL + Redis)
-	$(COMPOSE) up -d --wait mysql redis
+test-infra: .env ## Sobe o que os testes de integração usam (MySQL, Redis, MinIO)
+	$(COMPOSE) up -d --wait mysql redis minio
 
 .PHONY: db-shell
 db-shell: ## Abre o cliente mysql como root no banco vttrpg

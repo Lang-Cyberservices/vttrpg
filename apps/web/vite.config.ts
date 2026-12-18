@@ -4,7 +4,7 @@ import { defineConfig, loadEnv } from 'vite';
 export default defineConfig(({ mode }) => {
   // Lê o .env da raiz do monorepo para saber a porta do servidor.
   const env = loadEnv(mode, '../..', '');
-  const apiTarget = `http://localhost:${env.PORT ?? '3000'}`;
+  const apiTarget = `http://localhost:${env.API_PORT ?? '3000'}`;
 
   return {
     plugins: [vue()],

@@ -17,10 +17,14 @@ export async function runMigrations(url: string): Promise<void> {
 
 // Execução direta: npm run db:migrate
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { loadConfig } = await import('../config.js');
-  const config = loadConfig();
-  const safeUrl = config.DATABASE_URL.replace(/\/\/([^:]+):[^@]+@/, '//$1:***@');
+  // Só precisa do banco: não exige o resto da configuração do servidor.
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    console.error('Defina DATABASE_URL para aplicar as migrações.');
+    process.exit(1);
+  }
+  const safeUrl = url.replace(/\/\/([^:]+):[^@]+@/, '//$1:***@');
   console.log(`Aplicando migrações em ${safeUrl}...`);
-  await runMigrations(config.DATABASE_URL);
+  await runMigrations(url);
   console.log('Migrações aplicadas.');
 }

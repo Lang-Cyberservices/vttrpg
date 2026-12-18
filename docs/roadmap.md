@@ -5,7 +5,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | Marco                                | Status       | Foco                                                           |
 | ------------------------------------ | ------------ | -------------------------------------------------------------- |
 | M0 Fundação                          | ✅ concluído | Monorepo, infra de dev, CI local, motor de dados e de fórmulas |
-| M1 Mesa jogável                      | ⏭ próximo    | Jogar uma sessão com mapa, tokens, chat e dados                |
+| M1 Mesa jogável                      | ✅ concluído | Jogar uma sessão com mapa, tokens, chat e dados                |
 | M2 Atores e fichas                   |              | Fase 1 da spec                                                 |
 | M3 Sistemas plugáveis                |              | Fase 2 da spec                                                 |
 | M4 Visão e luz                       |              | Portar o motor de visão do PlanarAlly                          |
@@ -26,7 +26,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - **`@vttrpg/shared`:** níveis de posse e papéis (RN-001…005), schemas do protocolo.
 - Testes unitários e de integração (MySQL e Redis reais) via Vitest (RNF-008).
 
-## M1 — Mesa jogável
+## M1 — Mesa jogável ✅
 
 **Critério de pronto:** quatro pessoas jogam uma sessão com mapa, tokens, chat e dados, cada uma no seu navegador.
 
@@ -39,6 +39,35 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - **Chat:** mensagens e sussurros. Rolagens **executadas no servidor** (RN-056) com visibilidade pública, privada, oculta ou direcionada (RN-055).
 - **Mapa:** régua e ping.
 - **Testes:** Playwright e2e com dois navegadores na mesma cena.
+
+### O que foi entregue
+
+- **Telas:** login e cadastro, lista de campanhas, página da campanha com participantes, convites e configurações, aceite de convite em `/join/:código` e a mesa em `/play/:id`.
+- **Mesa:**
+  - mapa PixiJS com zoom na roda do mouse e pan com botão direito ou do meio, ou arrastando o fundo;
+  - tokens arrastáveis com encaixe na grade (Shift solta livre);
+  - camada do mestre semitransparente para ele e invisível para jogadores;
+  - névoa por retângulos, que o mestre vê a 50%;
+  - régua com distância em unidades da cena, ping (P ou Alt+clique) e atalhos V, R, P, Esc e Delete.
+- **Chat:** `/r`, `/gr`, `/br`, `/w Nome texto` e seletor de visibilidade padrão das rolagens.
+- **Segurança:**
+  - o papel é relido do banco a cada evento;
+  - quem não é membro recebe 404;
+  - campanha arquivada vira somente leitura (423);
+  - origem checada em toda escrita HTTP;
+  - login limitado a 10 tentativas a cada 15 minutos;
+  - upload valida o tipo pelo conteúdo e recusa SVG;
+  - mudar papel ou remover alguém pela API ajusta na hora as salas de quem está conectado.
+- **Testes:**
+  - integração com servidor real, MySQL, Redis e MinIO, cobrindo HTTP e sockets com quatro clientes (mestre, duas jogadoras e um observador);
+  - unitários do parser de comandos do chat.
+
+### Pendências conhecidas (entram nos próximos marcos)
+
+- **Playwright e2e:** ainda não existe. Exige baixar o Chromium (`npx playwright install chromium`). Hoje os fluxos multiusuário são cobertos por testes de integração com sockets reais.
+- **Névoa só visual:** o jogador recebe os dados de tokens que estão sob a névoa; eles só não aparecem desenhados. A projeção por visão fica para o M4 (visão e luz).
+- **Produção:** as rotas da API ficam na raiz do servidor. Na frente dele vai um proxy reverso que serve `apps/web/dist`, encaminha `/api/*` (removendo o prefixo) e `/socket.io` para a API (exemplo no README). Um modo “um processo só” para self-host fica para o M6.
+- Recuperação de senha por e-mail (Mailpit já está de pé) e cota de upload por campanha.
 
 ## M2 — Atores e fichas (Fase 1 da spec)
 

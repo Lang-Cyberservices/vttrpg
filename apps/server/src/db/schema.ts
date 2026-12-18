@@ -3,6 +3,8 @@ import {
   bigint,
   boolean,
   datetime,
+  double,
+  int,
   index,
   json,
   mysqlEnum,
@@ -11,7 +13,8 @@ import {
   text,
   varchar,
 } from 'drizzle-orm/mysql-core';
-import { CAMPAIGN_ROLES } from '@vttrpg/shared';
+import { CAMPAIGN_ROLES, MESSAGE_VISIBILITIES, TOKEN_LAYERS, type FogState } from '@vttrpg/shared';
+import type { RollResult } from '@vttrpg/dice';
 
 const id = () => bigint('id', { mode: 'number', unsigned: true }).primaryKey().autoincrement();
 const fk = (name: string) => bigint(name, { mode: 'number', unsigned: true });
@@ -24,6 +27,8 @@ const updatedAt = () =>
     .notNull()
     .default(sql`CURRENT_TIMESTAMP(3)`)
     .$onUpdate(() => new Date());
+
+const version = () => bigint('version', { mode: 'number', unsigned: true }).notNull().default(1);
 
 export const users = mysqlTable('users', {
   id: id(),
@@ -55,8 +60,10 @@ export const campaigns = mysqlTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default(sql`(JSON_OBJECT())`),
+    /** Cena que os jogadores estão vendo (sem FK para evitar ciclo campaigns <-> scenes). */
+    activeSceneId: fk('active_scene_id'),
     /** Versão para escrita otimista (RNF-005). */
-    version: bigint('version', { mode: 'number', unsigned: true }).notNull().default(1),
+    version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -79,4 +86,129 @@ export const campaignMembers = mysqlTable(
     primaryKey({ columns: [t.campaignId, t.userId] }),
     index('campaign_members_user_idx').on(t.userId),
   ],
+);
+
+/** Convites por link/código com validade e limite de usos (RN-012). */
+export const campaignInvites = mysqlTable(
+  'campaign_invites',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    code: varchar('code', { length: 32 }).notNull().unique(),
+    role: mysqlEnum('role', ['player', 'observer']).notNull().default('player'),
+    maxUses: int('max_uses', { unsigned: true }),
+    uses: int('uses', { unsigned: true }).notNull().default(0),
+    expiresAt: datetime('expires_at', { fsp: 3 }),
+    revokedAt: datetime('revoked_at', { fsp: 3 }),
+    createdBy: fk('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('campaign_invites_campaign_idx').on(t.campaignId)],
+);
+
+/** Arquivos enviados (mapas, imagens de token). O binário fica no Storage. */
+export const assets = mysqlTable(
+  'assets',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    ownerId: fk('owner_id')
+      .notNull()
+      .references(() => users.id),
+    storageKey: varchar('storage_key', { length: 255 }).notNull().unique(),
+    name: varchar('name', { length: 255 }).notNull(),
+    mime: varchar('mime', { length: 100 }).notNull(),
+    size: int('size', { unsigned: true }).notNull(),
+    width: int('width', { unsigned: true }),
+    height: int('height', { unsigned: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('assets_campaign_idx').on(t.campaignId)],
+);
+
+/** Cenas (RN-070). */
+export const scenes = mysqlTable(
+  'scenes',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 120 }).notNull(),
+    sort: int('sort', { unsigned: true }).notNull().default(0),
+    mapAssetId: fk('map_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    width: int('width', { unsigned: true }).notNull().default(2100),
+    height: int('height', { unsigned: true }).notNull().default(1400),
+    gridSize: int('grid_size', { unsigned: true }).notNull().default(70),
+    gridType: mysqlEnum('grid_type', ['square', 'none']).notNull().default('square'),
+    gridColor: varchar('grid_color', { length: 7 }).notNull().default('#000000'),
+    gridDistance: double('grid_distance').notNull().default(1.5),
+    gridUnits: varchar('grid_units', { length: 16 }).notNull().default('m'),
+    backgroundColor: varchar('background_color', { length: 7 }).notNull().default('#1f1d24'),
+    fog: json('fog')
+      .$type<FogState>()
+      .notNull()
+      .default(sql`(JSON_OBJECT('enabled', false, 'ops', JSON_ARRAY()))`),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('scenes_campaign_idx').on(t.campaignId)],
+);
+
+/** Tokens: representação visual numa cena (RN-075). Atores chegam no M2. */
+export const tokens = mysqlTable(
+  'tokens',
+  {
+    id: id(),
+    sceneId: fk('scene_id')
+      .notNull()
+      .references(() => scenes.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 100 }).notNull(),
+    imageAssetId: fk('image_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    x: double('x').notNull().default(0),
+    y: double('y').notNull().default(0),
+    width: double('width').notNull().default(1),
+    height: double('height').notNull().default(1),
+    layer: mysqlEnum('layer', TOKEN_LAYERS).notNull().default('tokens'),
+    color: varchar('color', { length: 7 }).notNull().default('#7c3aed'),
+    controlledBy: json('controlled_by')
+      .$type<number[]>()
+      .notNull()
+      .default(sql`(JSON_ARRAY())`),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('tokens_scene_idx').on(t.sceneId)],
+);
+
+/** Chat e rolagens (RN-050..056). */
+export const chatMessages = mysqlTable(
+  'chat_messages',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    authorId: fk('author_id')
+      .notNull()
+      .references(() => users.id),
+    kind: mysqlEnum('kind', ['text', 'roll']).notNull(),
+    text: text('text'),
+    roll: json('roll').$type<RollResult>(),
+    visibility: mysqlEnum('visibility', MESSAGE_VISIBILITIES).notNull().default('public'),
+    recipients: json('recipients')
+      .$type<number[]>()
+      .notNull()
+      .default(sql`(JSON_ARRAY())`),
+    createdAt: createdAt(),
+  },
+  (t) => [index('chat_messages_campaign_idx').on(t.campaignId, t.id)],
 );
