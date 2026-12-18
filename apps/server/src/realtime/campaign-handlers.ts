@@ -14,6 +14,8 @@ import { requireMember } from '../services/membership.js';
 import { toMessageDto, toSceneSummary } from '../services/dto.js';
 import type { Database } from '../db/client.js';
 import { handle, type Kit } from './kit.js';
+import { listActors } from './actor-handlers.js';
+import { loadSystem, systemFor } from '../services/actors.js';
 import { rooms, type IoServer, type IoSocket } from './types.js';
 
 export async function onlineUserIds(io: IoServer, campaignId: number): Promise<Set<number>> {
@@ -115,6 +117,8 @@ export function registerCampaignHandlers(kit: Kit, socket: IoSocket): void {
         members: await presenceList(kit, campaign.id),
         scenes: sceneRows.map(toSceneSummary),
         chat: await chatHistory(ctx.db, campaign.id, viewer, 50),
+        system: systemFor(await loadSystem(ctx.db, campaign.id), viewer),
+        actors: await listActors(kit, { userId: viewer.userId, campaign, role }),
       };
       return result;
     },

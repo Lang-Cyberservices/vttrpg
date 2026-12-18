@@ -12,6 +12,9 @@ const table = useTableStore();
 const error = ref('');
 const busy = ref(false);
 const players = computed(() => table.members.filter((m) => m.role !== 'observer'));
+const resources = computed(
+  () => table.system?.config.fields.filter((f) => f.type === 'resource') ?? [],
+);
 
 async function run(fn: () => Promise<unknown>): Promise<void> {
   error.value = '';
@@ -67,6 +70,10 @@ const edit = ref({
   size: 1,
   layer: 'tokens' as TokenLayer,
   controlledBy: [] as number[],
+  actorId: null as number | null,
+  actorLink: false,
+  bar1: null as string | null,
+  bar2: null as string | null,
 });
 watch(
   () => table.selectedToken,
@@ -78,6 +85,10 @@ watch(
       size: tok.width,
       layer: tok.layer,
       controlledBy: [...tok.controlledBy],
+      actorId: tok.actorId,
+      actorLink: tok.actorLink,
+      bar1: tok.bar1,
+      bar2: tok.bar2,
     };
   },
   { immediate: true },
@@ -95,6 +106,10 @@ function save(): Promise<void> {
       height: e.size,
       layer: e.layer,
       controlledBy: e.controlledBy,
+      actorId: e.actorId,
+      actorLink: e.actorLink,
+      bar1: e.bar1,
+      bar2: e.bar2,
     }),
   );
 }
@@ -117,10 +132,13 @@ function remove(): void {
 }
 
 const visibleTokens = computed(() =>
-  table.isGm
-    ? table.tokens
-    : table.tokens.filter((tok) => tok.controlledBy.includes(table.me?.userId ?? -1)),
+  table.isGm ? table.tokens : table.tokens.filter((tok) => table.canMove(tok)),
 );
+
+function openSheet(): void {
+  const tok = table.selectedToken;
+  if (tok && !table.openTokenSheet(tok)) error.value = t('game.sheet.hidden');
+}
 </script>
 
 <template>
@@ -140,6 +158,10 @@ const visibleTokens = computed(() =>
         <span class="muted small">{{ t(`game.tokens.layers.${tok.layer}`) }}</span>
       </li>
     </ul>
+
+    <button v-if="table.selectedToken?.actorId" type="button" class="secondary" @click="openSheet">
+      {{ t('game.tokens.openSheet') }}
+    </button>
 
     <template v-if="table.isGm">
       <section v-if="table.selectedToken" class="card-lite">
@@ -167,6 +189,35 @@ const visibleTokens = computed(() =>
               </option>
             </select>
           </label>
+          <label>
+            {{ t('game.tokens.actor') }}
+            <select v-model="edit.actorId">
+              <option :value="null">{{ t('common.none') }}</option>
+              <option v-for="a in table.actors" :key="a.id" :value="a.id">{{ a.name }}</option>
+            </select>
+          </label>
+          <template v-if="edit.actorId">
+            <label class="check">
+              <input v-model="edit.actorLink" type="checkbox" />
+              {{ t('game.tokens.actorLink') }}
+            </label>
+            <div class="grid-2">
+              <label>
+                {{ t('game.tokens.bar1') }}
+                <select v-model="edit.bar1">
+                  <option :value="null">{{ t('common.none') }}</option>
+                  <option v-for="f in resources" :key="f.key" :value="f.key">{{ f.label }}</option>
+                </select>
+              </label>
+              <label>
+                {{ t('game.tokens.bar2') }}
+                <select v-model="edit.bar2">
+                  <option :value="null">{{ t('common.none') }}</option>
+                  <option v-for="f in resources" :key="f.key" :value="f.key">{{ f.label }}</option>
+                </select>
+              </label>
+            </div>
+          </template>
           <fieldset>
             <legend>{{ t('game.tokens.controlledBy') }}</legend>
             <label v-for="m in players" :key="m.userId" class="check">

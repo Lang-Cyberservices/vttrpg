@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "zod": "^4.6.7",
-    "@vttrpg/dice": "*"
+    "@vttrpg/dice": "*",
+    "@vttrpg/formula": "*"
   }
 }

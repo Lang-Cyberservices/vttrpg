@@ -12,7 +12,8 @@ import {
 import { z } from 'zod';
 import { assets, campaigns, scenes, tokens } from '../db/schema.js';
 import { AppError, badRequest, conflict, notFound } from '../http/errors.js';
-import { toSceneDto, toSceneSummary, toTokenDto, type SceneRow } from '../services/dto.js';
+import { toSceneDto, toSceneSummary, type SceneRow } from '../services/dto.js';
+import { loadSheetContext, toTokenDto } from '../services/actors.js';
 import type { CampaignRow } from '../services/membership.js';
 import { handle, sceneAudience, type Kit } from './kit.js';
 import { rooms } from './types.js';
@@ -76,9 +77,15 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
         .from(tokens)
         .where(eq(tokens.sceneId, sceneId))
         .orderBy(asc(tokens.id));
+      const visible = rows.filter((t) => canSeeToken(t, viewer));
+      const sc = await loadSheetContext(
+        ctx.db,
+        s.campaign.id,
+        visible.map((t) => t.actorId),
+      );
       const state: SceneStateDto = {
         scene: toSceneDto(scene),
-        tokens: rows.map(toTokenDto).filter((t) => canSeeToken(t, viewer)),
+        tokens: visible.map((t) => toTokenDto(t, sc, viewer)),
       };
       return state;
     },

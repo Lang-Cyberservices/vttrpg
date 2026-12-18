@@ -28,7 +28,7 @@ RN-003…005 citam controle compartilhado e visibilidade independente sem defini
   - _Observador_: vê a ficha;
   - _Dono_: edita e controla o token.
 - O mestre é sempre Dono. O papel _observador_ da campanha nunca passa de Observador. Já implementado em `packages/shared/src/roles.ts`.
-- **Visibilidade por campo** declarada no schema do sistema (`public | owner | gm`). O servidor **projeta** os dados por espectador antes de enviar, então o cliente nunca recebe o que não pode ver (RN-006).
+- **Visibilidade por campo** declarada no schema do sistema, como a posse mínima para ver o campo: `limited` (quem vê o ator, inclusive nas barras do token), `observer` (quem vê a ficha), `owner` ou `gm`. O servidor **projeta** os dados por espectador antes de enviar, então o cliente nunca recebe o que não pode ver (RN-006). Ninguém escreve num campo que não pode ver. Implementado no M2 (`packages/shared/src/sheet.ts`).
 
 ## 3. Concorrência e histórico
 

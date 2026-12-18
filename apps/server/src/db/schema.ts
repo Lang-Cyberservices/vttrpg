@@ -13,7 +13,17 @@ import {
   text,
   varchar,
 } from 'drizzle-orm/mysql-core';
-import { CAMPAIGN_ROLES, MESSAGE_VISIBILITIES, TOKEN_LAYERS, type FogState } from '@vttrpg/shared';
+import {
+  CAMPAIGN_ROLES,
+  MESSAGE_VISIBILITIES,
+  OWNERSHIP_LEVELS,
+  TOKEN_LAYERS,
+  type ChangeDto,
+  type FogState,
+  type OwnershipLevel,
+  type SheetValues,
+  type SystemConfig,
+} from '@vttrpg/shared';
 import type { RollResult } from '@vttrpg/dice';
 
 const id = () => bigint('id', { mode: 'number', unsigned: true }).primaryKey().autoincrement();
@@ -162,7 +172,84 @@ export const scenes = mysqlTable(
   (t) => [index('scenes_campaign_idx').on(t.campaignId)],
 );
 
-/** Tokens: representação visual numa cena (RN-075). Atores chegam no M2. */
+const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
+
+/**
+ * Configuração do sistema de RPG da campanha. No sistema "Simples" (M2) é o
+ * schema de ficha definido pelo mestre; ausente = ficha padrão.
+ */
+export const systemConfigs = mysqlTable('system_configs', {
+  campaignId: fk('campaign_id')
+    .primaryKey()
+    .references(() => campaigns.id, { onDelete: 'cascade' }),
+  config: json('config').$type<SystemConfig>().notNull(),
+  version: version(),
+  updatedAt: updatedAt(),
+});
+
+/** Atores (RN-030..038): personagens, NPCs e criaturas, independentes de tokens. */
+export const actors = mysqlTable(
+  'actors',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 100 }).notNull(),
+    type: varchar('type', { length: 32 }).notNull().default('pc'),
+    imageAssetId: fk('image_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    /** Posse de quem não tem entrada em actor_ownership. */
+    defaultOwnership: mysqlEnum('default_ownership', LEVELS).notNull().default('none'),
+    /** Valores editáveis da ficha, planos (caminho -> valor). Derivados não são guardados. */
+    data: json('data')
+      .$type<SheetValues>()
+      .notNull()
+      .default(sql`(JSON_OBJECT())`),
+    createdBy: fk('created_by').references(() => users.id, { onDelete: 'set null' }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('actors_campaign_idx').on(t.campaignId)],
+);
+
+export const actorOwnership = mysqlTable(
+  'actor_ownership',
+  {
+    actorId: fk('actor_id')
+      .notNull()
+      .references(() => actors.id, { onDelete: 'cascade' }),
+    userId: fk('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    level: mysqlEnum('level', LEVELS).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.actorId, t.userId] }),
+    index('actor_ownership_user_idx').on(t.userId),
+  ],
+);
+
+/** Histórico de alterações de fichas (RN-036). */
+export const changeLog = mysqlTable(
+  'change_log',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    entity: mysqlEnum('entity', ['actor', 'token']).notNull(),
+    entityId: fk('entity_id').notNull(),
+    userId: fk('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    changes: json('changes').$type<ChangeDto[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('change_log_entity_idx').on(t.entity, t.entityId, t.id)],
+);
+
+/** Tokens: representação visual numa cena (RN-075), opcionalmente de um ator. */
 export const tokens = mysqlTable(
   'tokens',
   {
@@ -182,11 +269,20 @@ export const tokens = mysqlTable(
       .$type<number[]>()
       .notNull()
       .default(sql`(JSON_ARRAY())`),
+    actorId: fk('actor_id').references(() => actors.id, { onDelete: 'set null' }),
+    actorLink: boolean('actor_link').notNull().default(false),
+    /** Token não vinculado: valores próprios sobre os do ator (caminho -> valor). */
+    delta: json('delta')
+      .$type<SheetValues>()
+      .notNull()
+      .default(sql`(JSON_OBJECT())`),
+    bar1: varchar('bar1', { length: 32 }),
+    bar2: varchar('bar2', { length: 32 }),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('tokens_scene_idx').on(t.sceneId)],
+  (t) => [index('tokens_scene_idx').on(t.sceneId), index('tokens_actor_idx').on(t.actorId)],
 );
 
 /** Chat e rolagens (RN-050..056). */

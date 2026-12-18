@@ -4,5 +4,5 @@ Cada sistema será um pacote de **dados** (manifest, schema de atores e itens, f
 
 Previstos:
 
-- `simple`: atributos livres definidos pelo mestre (M2)
+- `simple`: atributos livres definidos pelo mestre (M2, pronto). O schema fica por campanha na tabela `system_configs`; regras em `packages/shared/src/sheet.ts`
 - `srd5`: subset do SRD 5.1, CC-BY-4.0 (M3)

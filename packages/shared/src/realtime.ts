@@ -8,6 +8,8 @@
 import { z } from 'zod';
 import type { CampaignRole } from './roles.js';
 import type { RollResult } from '@vttrpg/dice';
+import type { ActorDto, SystemStateDto } from './actors.js';
+import { FieldKeySchema, type SheetView } from './sheet.js';
 
 const Id = z.number().int().positive();
 const Coord = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -102,8 +104,20 @@ export interface TokenDto {
   height: number;
   layer: TokenLayer;
   color: string;
-  /** Usuários que podem mover o token (além dos mestres). */
+  /** Usuários que podem mover o token (além dos mestres e dos donos do ator). */
   controlledBy: number[];
+  /** Ator representado (M2). */
+  actorId: number | null;
+  /** Vinculado: usa a ficha do ator. Não vinculado: ficha própria (ator + delta). */
+  actorLink: boolean;
+  /** Recursos da ficha mostrados como barras (RN-072/RN-075). */
+  bar1: string | null;
+  bar2: string | null;
+  /**
+   * Ficha efetiva de um token não vinculado, já recortada para quem recebe.
+   * Tokens vinculados usam a ficha do ator (`ActorDto.values`).
+   */
+  sheet: SheetView | null;
   version: number;
 }
 
@@ -117,6 +131,10 @@ export const TokenFieldsSchema = z.object({
   layer: z.enum(TOKEN_LAYERS),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   controlledBy: z.array(Id).max(50),
+  actorId: Id.nullable(),
+  actorLink: z.boolean(),
+  bar1: FieldKeySchema.nullable(),
+  bar2: FieldKeySchema.nullable(),
 });
 
 export const CreateTokenSchema = TokenFieldsSchema.partial({
@@ -126,6 +144,11 @@ export const CreateTokenSchema = TokenFieldsSchema.partial({
   layer: true,
   color: true,
   controlledBy: true,
+  name: true,
+  actorId: true,
+  actorLink: true,
+  bar1: true,
+  bar2: true,
 }).extend({ sceneId: Id });
 export type CreateTokenInput = z.input<typeof CreateTokenSchema>;
 
@@ -220,6 +243,9 @@ export interface JoinResultDto {
   /** Mestres recebem todas as cenas; jogadores só a ativa. */
   scenes: SceneSummaryDto[];
   chat: ChatMessageDto[];
+  system: SystemStateDto;
+  /** Atores que o espectador pode ver (posse limitada ou mais). */
+  actors: ActorDto[];
 }
 
 export interface SceneStateDto {
@@ -249,6 +275,10 @@ export interface ServerToClientEvents {
   'token:updated': (p: { token: TokenDto }) => void;
   'token:deleted': (p: { sceneId: number; tokenId: number }) => void;
   'chat:message': (p: { message: ChatMessageDto }) => void;
+  'actor:upserted': (p: { actor: ActorDto }) => void;
+  /** O ator foi apagado ou você deixou de poder vê-lo. */
+  'actor:removed': (p: { actorId: number }) => void;
+  'system:updated': (p: { system: SystemStateDto }) => void;
   ping: (p: { sceneId: number; x: number; y: number; userId: number; color: string }) => void;
   ruler: (p: {
     sceneId: number;

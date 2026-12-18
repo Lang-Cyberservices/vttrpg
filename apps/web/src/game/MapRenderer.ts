@@ -8,7 +8,14 @@ import {
   Text,
   type Texture,
 } from 'pixi.js';
-import type { FogOp, FogState, SceneDto, TokenDto } from '@vttrpg/shared';
+import {
+  barValue,
+  type FogOp,
+  type FogState,
+  type SceneDto,
+  type SheetValues,
+  type TokenDto,
+} from '@vttrpg/shared';
 
 export type Tool = 'select' | 'ruler' | 'ping' | 'fogReveal' | 'fogHide';
 type Point = { x: number; y: number };
@@ -17,6 +24,10 @@ export interface RendererCallbacks {
   canMove(token: TokenDto): boolean;
   onSelect(tokenId: number | null): void;
   onTokenMove(token: TokenDto, x: number, y: number): void;
+  /** Duplo clique num token (abrir a ficha). */
+  onTokenOpen(token: TokenDto): void;
+  /** Valores de ficha visíveis para as barras do token (null = sem barras). */
+  barsFor(token: TokenDto): SheetValues | null;
   onPing(point: Point): void;
   onRuler(points: Point[] | null): void;
   onFogRect(op: FogOp): void;
@@ -172,7 +183,7 @@ export class MapRenderer {
       const dragging = this.gesture?.kind === 'drag' && this.gesture.view === existing;
       const prevKey = existing.key;
       existing.dto = dto;
-      if (tokenKey(dto) !== prevKey) this.rebuildToken(existing);
+      if (this.tokenKey(dto) !== prevKey) this.rebuildToken(existing);
       else if (!dragging) existing.view.position.set(dto.x, dto.y);
     }
     for (const [id, tv] of this.tokens) {
@@ -324,7 +335,7 @@ export class MapRenderer {
     const w = dto.width * grid;
     const h = dto.height * grid;
     tv.view.removeChildren().forEach((c) => c.destroy({ children: true }));
-    tv.key = tokenKey(dto);
+    tv.key = this.tokenKey(dto);
 
     const body = new Graphics().ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2).fill(color(dto.color));
     body
@@ -335,7 +346,9 @@ export class MapRenderer {
     if (dto.imageUrl) {
       const url = dto.imageUrl;
       void Assets.load<Texture>({ src: url, parser: 'texture' }).then((texture) => {
-        if (!texture || this.destroyed || tv.key !== tokenKey(dto) || tv.view.destroyed) return;
+        if (!texture || this.destroyed || tv.key !== this.tokenKey(dto) || tv.view.destroyed) {
+          return;
+        }
         const sprite = new Sprite(texture);
         sprite.width = w;
         sprite.height = h;
@@ -368,10 +381,37 @@ export class MapRenderer {
     label.position.set(w / 2, h + 2);
     tv.view.addChild(label);
 
+    // Barras ligadas a recursos da ficha (RN-072/RN-075), na base do token.
+    const bars = this.tokenBars(dto);
+    const barH = Math.max(4, grid * 0.08);
+    bars.forEach((bar, i) => {
+      if (!bar) return;
+      const ratio = bar.max > 0 ? clamp(bar.value / bar.max, 0, 1) : 0;
+      const y = h - (i + 1) * (barH + 2);
+      const g = new Graphics()
+        .roundRect(4, y, w - 8, barH, barH / 2)
+        .fill({ color: '#000000', alpha: 0.6 });
+      if (ratio > 0) {
+        g.roundRect(4, y, (w - 8) * ratio, barH, barH / 2).fill(BAR_COLORS[i]!);
+      }
+      tv.view.addChild(g);
+    });
+
     tv.view.alpha = dto.layer === 'gm' ? 0.5 : 1;
     tv.view.position.set(dto.x, dto.y);
     const parent = this.layers[dto.layer];
     if (tv.view.parent !== parent) parent.addChild(tv.view);
+  }
+
+  private tokenBars(dto: TokenDto): ({ value: number; max: number } | null)[] {
+    const values = this.cb.barsFor(dto);
+    return [barValue(values, dto.bar1), barValue(values, dto.bar2)];
+  }
+
+  /** Muda quando algo que exige redesenhar o token muda (posição não entra). */
+  private tokenKey(t: TokenDto): string {
+    const bars = this.tokenBars(t).map((b) => (b ? `${b.value}/${b.max}` : '-'));
+    return [t.name, t.color, t.imageUrl, t.width, t.height, t.layer, ...bars].join('|');
   }
 
   private drawSelection(): void {
@@ -424,7 +464,7 @@ export class MapRenderer {
     };
   }
 
-  private screenPoint(e: PointerEvent | WheelEvent): Point {
+  private screenPoint(e: MouseEvent): Point {
     const r = this.app.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
@@ -470,6 +510,11 @@ export class MapRenderer {
     canvas.addEventListener('pointermove', (e) => this.onPointerMove(e));
     canvas.addEventListener('pointerup', (e) => this.onPointerUp(e));
     canvas.addEventListener('pointercancel', () => this.cancelGesture());
+    canvas.addEventListener('dblclick', (e) => {
+      if (!this.scene || this.tool !== 'select') return;
+      const hit = this.hitToken(this.toWorld(this.screenPoint(e)));
+      if (hit) this.cb.onTokenOpen(hit.dto);
+    });
   }
 
   private onWheel(e: WheelEvent): void {
@@ -624,9 +669,7 @@ export class MapRenderer {
   }
 }
 
-function tokenKey(t: TokenDto): string {
-  return [t.name, t.color, t.imageUrl, t.width, t.height, t.layer].join('|');
-}
+const BAR_COLORS = ['#22c55e', '#3b82f6'];
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

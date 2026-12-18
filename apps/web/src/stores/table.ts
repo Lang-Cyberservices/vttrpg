@@ -3,6 +3,15 @@ import { computed, ref, shallowRef } from 'vue';
 import { io, type Socket } from 'socket.io-client';
 import {
   canEditToken,
+  type ActorDto,
+  type ActorPatch,
+  type ChangeLogEntryDto,
+  type CreateActorInput,
+  type DuplicateActorInput,
+  type SheetValue,
+  type SheetValues,
+  type SystemConfig,
+  type SystemStateDto,
   type Ack,
   type ChatMessageDto,
   type CreateSceneInput,
@@ -31,6 +40,8 @@ export class SocketError extends Error {
 }
 
 type Point = { x: number; y: number };
+/** O que uma janela de ficha mostra: um ator, ou um token não vinculado. */
+export type SheetTarget = { kind: 'actor'; id: number } | { kind: 'token'; id: number };
 /** Cliente → servidor: todo evento é `(payload, ack)`; o formato é validado no servidor. */
 type ClientEvents = Record<string, (payload: unknown, ack: (res: unknown) => void) => void>;
 type TableSocket = Socket<ServerToClientEvents, ClientEvents>;
@@ -53,6 +64,10 @@ export const useTableStore = defineStore('table', () => {
   const messages = ref<ChatMessageDto[]>([]);
   const selectedTokenId = ref<number | null>(null);
   const historyExhausted = ref(false);
+  const system = ref<SystemStateDto | null>(null);
+  const actors = ref<ActorDto[]>([]);
+  /** Fichas abertas na tela (janelas flutuantes). */
+  const openSheets = ref<SheetTarget[]>([]);
 
   // Ouvintes de efêmeros (o renderer do mapa se inscreve).
   const pingListeners = new Set<(p: PingEvent) => void>();
@@ -64,6 +79,7 @@ export const useTableStore = defineStore('table', () => {
   const selectedToken = computed(
     () => tokens.value.find((t) => t.id === selectedTokenId.value) ?? null,
   );
+  const actorsById = computed(() => new Map(actors.value.map((a) => [a.id, a])));
   const viewingInactive = computed(
     () => isGm.value && !!scene.value && scene.value.id !== campaign.value?.activeSceneId,
   );
@@ -101,6 +117,20 @@ export const useTableStore = defineStore('table', () => {
     if (messages.value.length > 500) messages.value.splice(0, messages.value.length - 500);
   }
 
+  function upsertActor(actor: ActorDto): void {
+    if (actor.campaignId !== campaign.value?.id) return;
+    const i = actors.value.findIndex((a) => a.id === actor.id);
+    if (i === -1) {
+      actors.value.push(actor);
+      actors.value.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    } else if (actors.value[i]!.version <= actor.version) actors.value[i] = actor;
+  }
+
+  function removeActor(actorId: number): void {
+    actors.value = actors.value.filter((a) => a.id !== actorId);
+    openSheets.value = openSheets.value.filter((x) => !(x.kind === 'actor' && x.id === actorId));
+  }
+
   async function loadScene(sceneId: number | null): Promise<void> {
     selectedTokenId.value = null;
     if (sceneId === null) {
@@ -121,6 +151,8 @@ export const useTableStore = defineStore('table', () => {
     scenes.value = res.scenes;
     messages.value = res.chat;
     historyExhausted.value = res.chat.length < 50;
+    system.value = res.system;
+    actors.value = res.actors;
     // Ao reconectar, o mestre continua na cena que estava vendo.
     const keep = isGm.value && scene.value && res.scenes.some((s) => s.id === scene.value!.id);
     await loadScene(keep ? scene.value!.id : res.campaign.activeSceneId);
@@ -192,6 +224,14 @@ export const useTableStore = defineStore('table', () => {
       if (p.sceneId === scene.value?.id) removeToken(p.tokenId);
     });
     s.on('chat:message', (p) => addMessage(p.message));
+    s.on('actor:upserted', (p) => upsertActor(p.actor));
+    s.on('actor:removed', (p) => removeActor(p.actorId));
+    s.on('system:updated', (p) => {
+      system.value = p.system;
+      // O schema mudou o que cada um vê: recarrega atores e tokens projetados.
+      void request<ActorDto[]>('actor:list').then((list) => (actors.value = list));
+      if (scene.value) void loadScene(scene.value.id);
+    });
     s.on('ping', (p) => {
       if (p.sceneId === scene.value?.id) pingListeners.forEach((fn) => fn(p));
     });
@@ -212,12 +252,150 @@ export const useTableStore = defineStore('table', () => {
     messages.value = [];
     scenes.value = [];
     members.value = [];
+    actors.value = [];
+    system.value = null;
+    openSheets.value = [];
   }
 
   // ---------- Ações ----------
 
+  function actorLevelOf(actorId: number | null) {
+    if (isGm.value) return 'owner' as const;
+    return (actorId && actorsById.value.get(actorId)?.myLevel) || 'none';
+  }
+
   function canMove(token: TokenDto): boolean {
-    return !readOnly.value && canEditToken(token, viewer.value, ['x', 'y']);
+    return (
+      !readOnly.value && canEditToken(token, viewer.value, ['x', 'y'], actorLevelOf(token.actorId))
+    );
+  }
+
+  /** Valores da ficha que o token mostra (barras): do ator se vinculado, próprios se não. */
+  function tokenValues(token: TokenDto): SheetValues | null {
+    if (token.sheet) return token.sheet.values;
+    if (token.actorLink && token.actorId)
+      return actorsById.value.get(token.actorId)?.values ?? null;
+    return null;
+  }
+
+  // ---------- Atores e fichas (M2) ----------
+
+  function openSheet(target: SheetTarget): void {
+    const exists = openSheets.value.some((x) => x.kind === target.kind && x.id === target.id);
+    if (!exists) openSheets.value.push(target);
+  }
+
+  function closeSheet(target: SheetTarget): void {
+    openSheets.value = openSheets.value.filter(
+      (x) => !(x.kind === target.kind && x.id === target.id),
+    );
+  }
+
+  /** Abre a ficha que o token representa: a do ator, ou a própria se não vinculado. */
+  function openTokenSheet(token: TokenDto): boolean {
+    if (!token.actorId) return false;
+    if (token.actorLink) {
+      if (!actorsById.value.has(token.actorId)) return false;
+      openSheet({ kind: 'actor', id: token.actorId });
+    } else {
+      // Sem ver o ator base, a ficha do token não traz nada que valha abrir.
+      if (!token.sheet || (!isGm.value && !actorsById.value.has(token.actorId))) return false;
+      openSheet({ kind: 'token', id: token.id });
+    }
+    return true;
+  }
+
+  async function createActor(input: CreateActorInput): Promise<ActorDto> {
+    const actor = await request<ActorDto>('actor:create', input);
+    upsertActor(actor);
+    return actor;
+  }
+
+  async function updateActor(id: number, patch: ActorPatch): Promise<void> {
+    const before = actorsById.value.get(id);
+    if (!before) return;
+    try {
+      upsertActor(await request<ActorDto>('actor:update', { id, version: before.version, patch }));
+    } catch (err) {
+      if (err instanceof SocketError && err.code === 'conflict' && err.current) {
+        upsertActor(err.current as ActorDto);
+        flash('conflict');
+      } else throw err;
+    }
+  }
+
+  async function deleteActor(actorId: number): Promise<void> {
+    await request('actor:delete', { actorId });
+    removeActor(actorId);
+  }
+
+  async function duplicateActor(input: DuplicateActorInput): Promise<ActorDto> {
+    const actor = await request<ActorDto>('actor:duplicate', input);
+    upsertActor(actor);
+    return actor;
+  }
+
+  /**
+   * Altera valores da ficha. Aplica na hora (otimista) e troca pelo que o
+   * servidor devolver, que traz os derivados recalculados.
+   */
+  async function updateSheet(
+    target: SheetTarget,
+    changes: Record<string, SheetValue | null>,
+  ): Promise<void> {
+    const payload =
+      target.kind === 'actor' ? { actorId: target.id, changes } : { tokenId: target.id, changes };
+    const actor = target.kind === 'actor' ? actorsById.value.get(target.id) : undefined;
+    const token =
+      target.kind === 'token' ? tokens.value.find((t) => t.id === target.id) : undefined;
+    const prevActor = actor && { ...actor, values: { ...actor.values } };
+    const prevToken = token && { ...token };
+    const optimistic = Object.fromEntries(
+      Object.entries(changes).filter((e): e is [string, SheetValue] => e[1] !== null),
+    );
+    if (actor) Object.assign(actor.values, optimistic);
+    if (token?.sheet) Object.assign(token.sheet.values, optimistic);
+    try {
+      const res = await request<{ actor?: ActorDto; token?: TokenDto }>('sheet:update', payload);
+      if (res.actor) upsertActor(res.actor);
+      if (res.token) upsertToken(res.token);
+    } catch (err) {
+      if (prevActor) upsertActor(prevActor);
+      if (prevToken) {
+        const j = tokens.value.findIndex((t) => t.id === prevToken.id);
+        if (j !== -1) tokens.value[j] = prevToken;
+      }
+      throw err;
+    }
+  }
+
+  async function actorHistory(
+    target: SheetTarget,
+    beforeId?: number,
+  ): Promise<ChangeLogEntryDto[]> {
+    return request<ChangeLogEntryDto[]>('actor:history', {
+      ...(target.kind === 'actor' ? { actorId: target.id } : { tokenId: target.id }),
+      ...(beforeId ? { beforeId } : {}),
+    });
+  }
+
+  async function updateSystem(config: SystemConfig): Promise<void> {
+    if (!system.value) return;
+    system.value = await request<SystemStateDto>('system:update', {
+      version: system.value.version,
+      config,
+    });
+  }
+
+  /** Coloca um token do ator na cena atual, no ponto dado (encaixado na grade). */
+  async function placeActor(actorId: number, at: Point): Promise<TokenDto | null> {
+    if (!scene.value) return null;
+    const grid = scene.value.gridSize;
+    return createToken({
+      actorId,
+      x: Math.max(0, Math.round((at.x - grid / 2) / grid) * grid),
+      y: Math.max(0, Math.round((at.y - grid / 2) / grid) * grid),
+    });
   }
 
   /** Atualização otimista: aplica já, corrige se o servidor recusar (RNF-005). */
@@ -378,6 +556,23 @@ export const useTableStore = defineStore('table', () => {
     selectedTokenId,
     selectedToken,
     historyExhausted,
+    system,
+    actors,
+    actorsById,
+    openSheets,
+    actorLevelOf,
+    tokenValues,
+    openSheet,
+    closeSheet,
+    openTokenSheet,
+    createActor,
+    updateActor,
+    deleteActor,
+    duplicateActor,
+    updateSheet,
+    actorHistory,
+    updateSystem,
+    placeActor,
     isGm,
     readOnly,
     viewingInactive,

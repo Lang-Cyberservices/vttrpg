@@ -2,7 +2,7 @@
  * Regras puras de visibilidade (RN-005, RN-055, RN-006). O servidor usa estas
  * funções para decidir o que cada espectador recebe; elas não dependem de banco.
  */
-import type { CampaignRole } from './roles.js';
+import type { CampaignRole, OwnershipLevel } from './roles.js';
 import type { MessageVisibility, TokenLayer } from './realtime.js';
 
 export interface Viewer {
@@ -46,16 +46,19 @@ export function canSeeScene(
 }
 
 /**
- * Pode mover/alterar o token? Mestre: sempre. Jogador: só tokens que controla,
- * fora da camada do mestre e apenas os campos de movimento (RN-076).
+ * Pode mover/alterar o token? Mestre: sempre. Jogador: só tokens que controla
+ * (listado em controlledBy ou dono do ator), fora da camada do mestre e apenas
+ * os campos de movimento (RN-076).
  */
 export function canEditToken(
   token: { layer: TokenLayer; controlledBy: number[] },
   viewer: Viewer,
   fields: readonly string[],
+  actorLevel: OwnershipLevel = 'none',
 ): boolean {
   if (viewer.role === 'gm') return true;
   if (viewer.role !== 'player') return false;
-  if (token.layer === 'gm' || !token.controlledBy.includes(viewer.userId)) return false;
+  if (token.layer === 'gm') return false;
+  if (!token.controlledBy.includes(viewer.userId) && actorLevel !== 'owner') return false;
   return fields.every((f) => f === 'x' || f === 'y');
 }

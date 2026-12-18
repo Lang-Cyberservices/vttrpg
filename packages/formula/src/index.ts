@@ -10,6 +10,8 @@ export {
   evaluateFormula,
   formulaDependencies,
   computeDerived,
+  validateDerived,
+  evaluateDerived,
   FORMULA_FUNCTIONS,
   type Resolver,
 } from './evaluate.js';

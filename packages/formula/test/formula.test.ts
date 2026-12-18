@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeDerived,
+  evaluateDerived,
   evaluateFormula,
   FormulaError,
   formulaDependencies,
   parseFormula,
+  validateDerived,
 } from '../src/index.js';
 
 const scope =
@@ -105,5 +107,44 @@ describe('computeDerived', () => {
 
   it('campo derivado não pode ser editado diretamente (RN-034)', () => {
     expect(() => computeDerived({ a: '1' }, { a: 5 })).toThrow('não pode ser editado');
+  });
+});
+
+describe('validateDerived', () => {
+  it('aceita definições corretas', () => {
+    expect(validateDerived({ mod: 'floor((str - 10) / 2)', atk: 'mod + 2' }, ['str'])).toEqual({});
+  });
+
+  it('aponta sintaxe, referência, função desconhecida e ciclo por campo', () => {
+    const errors = validateDerived(
+      { a: '1 +', b: 'nada + 1', c: 'hack(1)', d: 'e + 1', e: 'd + 1', ok: 'x * 2' },
+      ['x'],
+    );
+    expect(Object.keys(errors).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(errors.b).toMatch(/nada/);
+    expect(errors.c).toMatch(/hack/);
+    expect(errors.d).toMatch(/Ciclo/);
+  });
+
+  it('recusa derivar um campo editável', () => {
+    expect(validateDerived({ x: '1' }, ['x']).x).toMatch(/não pode ser editado/);
+  });
+});
+
+describe('evaluateDerived', () => {
+  it('calcula o que dá e isola erros sem lançar', () => {
+    const { values, errors } = evaluateDerived(
+      { half: 'x / y', twice: 'half * 2', ok: 'x + 1' },
+      { x: 4, y: 0 },
+    );
+    expect(values.ok).toBe(5);
+    expect(values.half).toBeUndefined();
+    expect(errors.half).toMatch(/Divisão por zero/);
+    expect(errors.twice).toMatch(/half/);
+  });
+
+  it('não entra em laço com ciclo', () => {
+    const { errors } = evaluateDerived({ a: 'b', b: 'a' }, {});
+    expect(Object.keys(errors).length).toBeGreaterThan(0);
   });
 });

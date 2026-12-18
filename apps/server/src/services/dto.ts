@@ -1,10 +1,4 @@
-import type {
-  ChatMessageDto,
-  MessageAccess,
-  SceneDto,
-  SceneSummaryDto,
-  TokenDto,
-} from '@vttrpg/shared';
+import type { ChatMessageDto, MessageAccess, SceneDto, SceneSummaryDto } from '@vttrpg/shared';
 import type { chatMessages, scenes, tokens } from '../db/schema.js';
 import { assetUrl } from '../http/asset-routes.js';
 
@@ -33,22 +27,6 @@ export const toSceneDto = (s: SceneRow): SceneDto => ({
   backgroundColor: s.backgroundColor,
   fog: s.fog,
   version: s.version,
-});
-
-export const toTokenDto = (t: TokenRow): TokenDto => ({
-  id: t.id,
-  sceneId: t.sceneId,
-  name: t.name,
-  imageAssetId: t.imageAssetId,
-  imageUrl: t.imageAssetId ? assetUrl(t.imageAssetId) : null,
-  x: t.x,
-  y: t.y,
-  width: t.width,
-  height: t.height,
-  layer: t.layer,
-  color: t.color,
-  controlledBy: t.controlledBy,
-  version: t.version,
 });
 
 /** Converte a mensagem para o espectador; `redacted` remove o resultado da rolagem. */

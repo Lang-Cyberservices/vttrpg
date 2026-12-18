@@ -6,7 +6,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | ------------------------------------ | ------------ | -------------------------------------------------------------- |
 | M0 Fundação                          | ✅ concluído | Monorepo, infra de dev, CI local, motor de dados e de fórmulas |
 | M1 Mesa jogável                      | ✅ concluído | Jogar uma sessão com mapa, tokens, chat e dados                |
-| M2 Atores e fichas                   |              | Fase 1 da spec                                                 |
+| M2 Atores e fichas                   | ✅ concluído | Fase 1 da spec                                                 |
 | M3 Sistemas plugáveis                |              | Fase 2 da spec                                                 |
 | M4 Visão e luz                       |              | Portar o motor de visão do PlanarAlly                          |
 | M5 Combate e inventário              |              | Fase 3 da spec                                                 |
@@ -69,7 +69,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - **Produção:** as rotas da API ficam na raiz do servidor. Na frente dele vai um proxy reverso que serve `apps/web/dist`, encaminha `/api/*` (removendo o prefixo) e `/socket.io` para a API (exemplo no README). Um modo “um processo só” para self-host fica para o M6.
 - Recuperação de senha por e-mail (Mailpit já está de pé) e cota de upload por campanha.
 
-## M2 — Atores e fichas (Fase 1 da spec)
+## M2 — Atores e fichas (Fase 1 da spec) ✅
 
 - `actors`, `actor_ownership` e `tokens` vinculados ou não vinculados com _delta_ (spec-review §1, §2).
 - Sistema genérico **“Simples”**: atributos livres definidos pelo mestre.
@@ -77,6 +77,29 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Projeção por espectador e visibilidade por campo (RN-005).
 - `change_log` (RN-036). Duplicação com seleção do que copiar (RN-038).
 - **Critério:** um jogador cria um personagem, abre a ficha, move o token e vê os dados atualizados sem duplicação.
+
+### O que foi entregue
+
+- **Atores:** tabela `actors` com tipo (`pc` ou `npc`), imagem, valores da ficha e `version`. O jogador cria o próprio personagem e vira dono; o mestre cria qualquer ator. Duplicar (só o mestre) escolhe se copia valores, imagem e posse. Apagar mantém os tokens na cena, só sem vínculo (RN-037).
+- **Posse:** posse padrão do ator mais exceções por pessoa (`actor_ownership`), nos níveis nenhum, limitada, observador e dono. Personagens começam com padrão "limitada" (o grupo vê nome e campos limitados); NPCs começam ocultos. Dono do ator move o token e edita a ficha; só o mestre muda tipo e posse.
+- **Ficha do sistema "Simples":**
+  - o mestre define os campos (número, recurso atual/máx., texto, sim/não), com grupo, valor inicial e quem vê;
+  - um campo numérico pode ser calculado por fórmula (`floor((forca - 10) / 2)`), e o máximo de um recurso também;
+  - fórmulas com erro, referência desconhecida ou ciclo são recusadas ao salvar, apontando o campo; em jogo, um erro afeta só o campo e quem depende dele;
+  - valores ficam num mapa plano (`pv.value`, `forca`), e os derivados são calculados no servidor a cada leitura.
+- **Tokens:** token vinculado usa a ficha do ator; não vinculado guarda um delta próprio (10 goblins, cada um com seus PVs). PJs são vinculados por padrão e NPCs não. Barras 1 e 2 ligadas a recursos, desenhadas no mapa. Jogador coloca na cena ativa tokens dos atores de que é dono.
+- **Projeção por espectador:** ator, ficha, token não vinculado e histórico saem recortados para cada pessoa; quem não vê um campo não recebe o valor. Quem perde a posse recebe `actor:removed`. Jogadores nem recebem a definição de campos só do mestre.
+- **Concorrência:** valores da ficha são mesclados campo a campo numa transação (duas pessoas editando campos diferentes não se atrapalham). Nome, tipo e posse usam escrita otimista por `version`.
+- **Histórico (RN-036):** `change_log` com quem, quando, campo, antes e depois; cada pessoa vê só o que pode ver.
+- **Interface:** aba **Atores**, fichas em janelas arrastáveis (abrem com duplo clique no token), abas Ficha, Ator (nome, imagem, tipo, posse) e Histórico, e o editor de campos do mestre.
+- **Testes:** unitários das regras de ficha e fórmulas; integração com três clientes cobrindo o critério do M2, posse, visibilidade, tokens não vinculados, histórico, duplicação e exclusão.
+
+### Pendências conhecidas
+
+- Um campo derivado visível pode revelar parte de um campo oculto do qual depende (ex.: "Defesa" pública calculada de um atributo só do mestre). Hoje a regra é cuidado do mestre ao montar a ficha.
+- Renomear a chave de um campo não migra os valores antigos: os atores voltam ao valor inicial nesse campo.
+- Ficha do token não vinculado não indica quais valores são próprios do token e quais vêm do ator, nem tem botão para voltar ao valor do ator (o servidor já aceita `null` para isso).
+- Rolar a partir da ficha (`/r 1d20+@forca`) fica para as ações declarativas do M3.
 
 ## M3 — Sistemas plugáveis (Fase 2 da spec)
 

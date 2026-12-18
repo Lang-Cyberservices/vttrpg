@@ -13,6 +13,7 @@ import { registerChatHandlers } from './chat-handlers.js';
 import type { Kit } from './kit.js';
 import { registerSceneHandlers } from './scene-handlers.js';
 import { registerTokenHandlers } from './token-handlers.js';
+import { registerActorHandlers } from './actor-handlers.js';
 import { rooms, type IoServer } from './types.js';
 
 /**
@@ -87,6 +88,7 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
     registerCampaignHandlers(kit, socket);
     registerSceneHandlers(kit, socket);
     registerTokenHandlers(kit, socket);
+    registerActorHandlers(kit, socket);
     registerChatHandlers(kit, socket);
   });
 

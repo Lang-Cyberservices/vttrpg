@@ -5,40 +5,59 @@ import {
   canEditToken,
   canSeeScene,
   canSeeToken,
+  sheetPaths,
   type TokenDto,
 } from '@vttrpg/shared';
 import { z } from 'zod';
-import { assets, campaignMembers, tokens } from '../db/schema.js';
+import { actors, assets, campaignMembers, tokens } from '../db/schema.js';
 import { badRequest, conflict, forbidden, notFound } from '../http/errors.js';
-import { toTokenDto } from '../services/dto.js';
-import { emitTokenChange, handle, type Kit, type Session } from './kit.js';
+import { actorLevel, loadSheetContext, toTokenDto, type SheetContext } from '../services/actors.js';
+import { emitTokenChange } from './emit.js';
+import { handle, type Kit, type Session } from './kit.js';
 import { loadScene } from './scene-handlers.js';
 import type { IoSocket } from './types.js';
 
 const Id = z.number().int().positive();
 
 export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
-  const { ctx, io } = kit;
+  const { ctx } = kit;
 
   async function validateRefs(
     s: Session,
-    imageAssetId: number | null | undefined,
-    controlledBy: number[] | undefined,
+    refs: {
+      imageAssetId?: number | null;
+      controlledBy?: number[];
+      actorId?: number | null;
+      bars?: (string | null | undefined)[];
+    },
+    sc: SheetContext,
   ) {
-    if (imageAssetId) {
+    if (refs.imageAssetId) {
       const asset = await ctx.db.query.assets.findFirst({
-        where: and(eq(assets.id, imageAssetId), eq(assets.campaignId, s.campaign.id)),
+        where: and(eq(assets.id, refs.imageAssetId), eq(assets.campaignId, s.campaign.id)),
       });
       if (!asset) throw badRequest('Imagem não pertence a esta campanha');
     }
-    if (controlledBy?.length) {
+    if (refs.controlledBy?.length) {
       const members = await ctx.db
         .select({ userId: campaignMembers.userId })
         .from(campaignMembers)
         .where(eq(campaignMembers.campaignId, s.campaign.id));
       const ids = new Set(members.map((m) => m.userId));
-      if (!controlledBy.every((id) => ids.has(id))) {
+      if (!refs.controlledBy.every((id) => ids.has(id))) {
         throw badRequest('controlledBy contém usuários fora da campanha');
+      }
+    }
+    if (refs.actorId) {
+      const actor = await ctx.db.query.actors.findFirst({
+        where: and(eq(actors.id, refs.actorId), eq(actors.campaignId, s.campaign.id)),
+      });
+      if (!actor) throw badRequest('Ator não pertence a esta campanha');
+    }
+    const paths = sheetPaths(sc.cfg);
+    for (const bar of refs.bars ?? []) {
+      if (bar && paths.get(`${bar}.value`)?.field.type !== 'resource') {
+        throw badRequest(`Barra '${bar}' precisa ser um recurso da ficha`);
       }
     }
   }
@@ -49,39 +68,70 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
     // Garante que o token é de uma cena desta campanha.
     const scene = await loadScene(kit, s.campaign.id, row.sceneId);
     const viewer = { userId: s.userId, role: s.role };
-    const dto = toTokenDto(row);
-    if (!canSeeScene(scene.id, s.campaign.activeSceneId, viewer) || !canSeeToken(dto, viewer)) {
+    if (!canSeeScene(scene.id, s.campaign.activeSceneId, viewer) || !canSeeToken(row, viewer)) {
       throw notFound('Token não encontrado');
     }
-    return { row, dto, scene };
+    const sc = await loadSheetContext(ctx.db, s.campaign.id, [row.actorId]);
+    return { row, scene, sc, level: actorLevel(sc, row.actorId, viewer) };
   }
 
+  const reload = async (id: number) =>
+    (await ctx.db.query.tokens.findFirst({ where: eq(tokens.id, id) }))!;
+
+  // Mestre cria qualquer token. Jogador pode colocar na cena ativa um token de
+  // ator do qual é dono (RN-037: o token é só a representação do ator).
   handle(
     kit,
     socket,
     'token:create',
     CreateTokenSchema,
-    { needsCampaign: true, write: true, gmOnly: true },
-    async (input, s) => {
+    { needsCampaign: true, write: true },
+    async (input, s): Promise<TokenDto> => {
+      const viewer = { userId: s.userId, role: s.role };
       const scene = await loadScene(kit, s.campaign.id, input.sceneId);
-      await validateRefs(s, input.imageAssetId, input.controlledBy);
-      const [res] = await ctx.db.insert(tokens).values({
+      const sc = await loadSheetContext(ctx.db, s.campaign.id, [input.actorId]);
+      const actor = input.actorId ? sc.actors.get(input.actorId) : undefined;
+      if (input.actorId && !actor) throw badRequest('Ator não pertence a esta campanha');
+
+      if (s.role !== 'gm') {
+        if (s.role !== 'player' || !actor || actorLevel(sc, actor.id, viewer) !== 'owner') {
+          throw forbidden('Só o mestre cria tokens; jogadores colocam tokens dos seus atores');
+        }
+        if (scene.id !== s.campaign.activeSceneId) throw forbidden('Só na cena ativa');
+      }
+      const gm = s.role === 'gm';
+      const firstResource = sc.cfg.fields.find((f) => f.type === 'resource')?.key ?? null;
+      const values = {
         sceneId: scene.id,
-        name: input.name,
-        imageAssetId: input.imageAssetId ?? null,
+        name: input.name ?? actor?.name ?? '',
+        imageAssetId: (gm ? input.imageAssetId : undefined) ?? actor?.imageAssetId ?? null,
         x: input.x,
         y: input.y,
         width: input.width ?? 1,
         height: input.height ?? 1,
-        layer: input.layer ?? 'tokens',
+        layer: gm ? (input.layer ?? 'tokens') : 'tokens',
         color: input.color ?? '#7c3aed',
-        controlledBy: input.controlledBy ?? [],
-      });
-      const token = toTokenDto(
-        (await ctx.db.query.tokens.findFirst({ where: eq(tokens.id, res.insertId) }))!,
+        controlledBy: gm ? (input.controlledBy ?? []) : [],
+        actorId: actor?.id ?? null,
+        // PJs costumam ser vinculados; NPCs e criaturas, não (10 goblins, 10 PVs).
+        actorLink: (gm ? input.actorLink : undefined) ?? actor?.type === 'pc',
+        bar1: (gm ? input.bar1 : undefined) ?? (actor ? firstResource : null),
+        bar2: gm ? (input.bar2 ?? null) : null,
+      } as const;
+      if (!values.name) throw badRequest('Dê um nome ao token');
+      await validateRefs(
+        s,
+        {
+          imageAssetId: values.imageAssetId,
+          controlledBy: values.controlledBy,
+          bars: [values.bar1, values.bar2],
+        },
+        sc,
       );
-      emitTokenChange(io, s.campaign, scene.id, null, token);
-      return token;
+      const [res] = await ctx.db.insert(tokens).values(values);
+      const row = await reload(res.insertId);
+      await emitTokenChange(kit, s.campaign, scene.id, null, row, sc);
+      return toTokenDto(row, sc, viewer);
     },
   );
 
@@ -94,26 +144,32 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
     UpdateTokenSchema,
     { needsCampaign: true, write: true },
     async (input, s): Promise<TokenDto> => {
+      const viewer = { userId: s.userId, role: s.role };
       const fields = Object.keys(input.patch);
       if (fields.length === 0) throw badRequest('Nada para alterar');
-      const { dto: before, scene } = await loadToken(s, input.id);
-      if (!canEditToken(before, { userId: s.userId, role: s.role }, fields)) {
+      const { row: before, scene, sc, level } = await loadToken(s, input.id);
+      if (!canEditToken(before, viewer, fields, level)) {
         throw forbidden('Você não pode alterar este token');
       }
-      await validateRefs(s, input.patch.imageAssetId, input.patch.controlledBy);
+      const { imageAssetId, controlledBy, actorId, bar1, bar2 } = input.patch;
+      await validateRefs(s, { imageAssetId, controlledBy, actorId, bars: [bar1, bar2] }, sc);
 
       const [res] = await ctx.db
         .update(tokens)
         .set({ ...input.patch, version: sql`${tokens.version} + 1` })
         .where(and(eq(tokens.id, input.id), eq(tokens.version, input.version)));
-      const after = toTokenDto(
-        (await ctx.db.query.tokens.findFirst({ where: eq(tokens.id, input.id) }))!,
-      );
+      const after = await reload(input.id);
+      const afterSc =
+        after.actorId === before.actorId
+          ? sc
+          : await loadSheetContext(ctx.db, s.campaign.id, [before.actorId, after.actorId]);
       if (res.affectedRows === 0) {
-        throw conflict('O token foi alterado por outra pessoa', { current: after });
+        throw conflict('O token foi alterado por outra pessoa', {
+          current: toTokenDto(after, afterSc, viewer),
+        });
       }
-      emitTokenChange(io, s.campaign, scene.id, before, after);
-      return after;
+      await emitTokenChange(kit, s.campaign, scene.id, before, after, afterSc);
+      return toTokenDto(after, afterSc, viewer);
     },
   );
 
@@ -124,9 +180,9 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
     z.object({ tokenId: Id }),
     { needsCampaign: true, write: true, gmOnly: true },
     async ({ tokenId }, s) => {
-      const { dto, scene } = await loadToken(s, tokenId);
+      const { row, scene, sc } = await loadToken(s, tokenId);
       await ctx.db.delete(tokens).where(eq(tokens.id, tokenId));
-      emitTokenChange(io, s.campaign, scene.id, dto, null);
+      await emitTokenChange(kit, s.campaign, scene.id, row, null, sc);
       return { tokenId };
     },
   );

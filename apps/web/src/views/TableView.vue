@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { userColor } from '@vttrpg/shared';
+import ActorSheet from '../components/table/ActorSheet.vue';
+import ActorsPanel from '../components/table/ActorsPanel.vue';
 import ChatPanel from '../components/table/ChatPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
@@ -15,7 +17,7 @@ const table = useTableStore();
 
 const host = ref<HTMLDivElement | null>(null);
 const tool = ref<Tool>('select');
-const tab = ref<'chat' | 'scenes' | 'tokens' | 'players'>('chat');
+const tab = ref<'chat' | 'actors' | 'scenes' | 'tokens' | 'players'>('chat');
 let renderer: MapRenderer | null = null;
 const cleanups: (() => void)[] = [];
 
@@ -35,7 +37,9 @@ const tools = computed(() => {
 });
 
 const tabs = computed(() =>
-  (['chat', 'scenes', 'tokens', 'players'] as const).filter((x) => x !== 'scenes' || table.isGm),
+  (['chat', 'actors', 'scenes', 'tokens', 'players'] as const).filter(
+    (x) => x !== 'scenes' || table.isGm,
+  ),
 );
 
 const noticeText = computed(() =>
@@ -48,6 +52,8 @@ onMounted(async () => {
     canMove: (token) => table.canMove(token),
     onSelect: (id) => (table.selectedTokenId = id),
     onTokenMove: (token, x, y) => void table.updateToken(token.id, { x, y }),
+    onTokenOpen: (token) => table.openTokenSheet(token),
+    barsFor: (token) => table.tokenValues(token),
     onPing: (p) => table.ping(p),
     onRuler: (points) => table.ruler(points),
     onFogRect: (op) => void table.applyFog(op).catch((e: Error) => table.flash(e.message)),
@@ -77,6 +83,12 @@ watch(
 watch(
   () => table.tokens,
   (tokens) => renderer?.setTokens(tokens),
+  { deep: true },
+);
+// Barras de tokens vinculados mudam quando a ficha do ator muda.
+watch(
+  () => [table.actors, table.system] as const,
+  () => renderer?.setTokens(table.tokens),
   { deep: true },
 );
 watch(
@@ -160,6 +172,14 @@ function viewCenter() {
         <p v-if="noticeText" class="banner warn">{{ noticeText }}</p>
       </div>
 
+      <ActorSheet
+        v-for="(x, i) in table.openSheets"
+        :key="`${x.kind}-${x.id}`"
+        :target="x"
+        :campaign-id="id"
+        :offset="i % 8"
+      />
+
       <p v-if="table.campaign && !table.scene" class="empty-scene">
         {{ table.isGm ? t('game.noSceneGm') : t('game.noScene') }}
       </p>
@@ -185,6 +205,7 @@ function viewCenter() {
       </nav>
       <div class="panel">
         <ChatPanel v-show="tab === 'chat'" />
+        <ActorsPanel v-if="tab === 'actors'" :campaign-id="id" :view-center="viewCenter" />
         <ScenesPanel v-if="tab === 'scenes' && table.isGm" :campaign-id="id" />
         <TokensPanel v-if="tab === 'tokens'" :campaign-id="id" :view-center="viewCenter" />
         <PeoplePanel v-if="tab === 'players'" />

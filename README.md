@@ -36,6 +36,11 @@ Abra http://localhost:5180, crie uma conta e uma campanha, gere um convite e man
 | Sussurrar             | `/w Nome da pessoa texto`                                             |
 | Névoa (mestre)        | aba **Cenas** → ativar → ferramentas ☀ revelar / ☁ esconder no mapa   |
 | Token oculto (mestre) | camada **Mestre (oculto)** no token: jogadores não recebem nem o dado |
+| Criar personagem      | aba **Atores** → Novo ator; quem cria é dono                          |
+| Colocar token do ator | aba **Atores** → ⤓ (jogador: só atores próprios, na cena ativa)       |
+| Abrir ficha           | duplo clique no token, ou clicar no ator na aba **Atores**            |
+| Campos da ficha       | aba **Atores** → Editar campos da ficha (mestre): fórmulas e quem vê  |
+| Posse (mestre)        | ficha → aba **Ator**: posse padrão e por pessoa                       |
 
 ## Serviços de dev
 

@@ -165,3 +165,143 @@ export function computeDerived(
   for (const path of parsed.keys()) visit(path, []);
   return values;
 }
+
+/**
+ * Valida definições de campos derivados sem calcular nada: sintaxe, funções
+ * conhecidas, referências a caminhos existentes e ciclos. Devolve um erro por
+ * caminho (vazio = tudo certo). Útil ao salvar o schema de uma ficha.
+ */
+export function validateDerived(
+  derived: Record<string, string>,
+  basePaths: Iterable<string>,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const known = new Set(basePaths);
+  const parsed = new Map<string, FormulaNode>();
+  for (const [path, src] of Object.entries(derived)) {
+    if (known.has(path)) {
+      errors[path] = `'${path}' é derivado e não pode ser editado diretamente`;
+      continue;
+    }
+    try {
+      parsed.set(path, parseFormula(src));
+    } catch (err) {
+      errors[path] = (err as Error).message;
+    }
+  }
+  const allPaths = new Set([...known, ...Object.keys(derived)]);
+  const deps = new Map<string, string[]>();
+  for (const [path, node] of parsed) {
+    const list = formulaDependencies(node);
+    const unknown = list.find((d) => !allPaths.has(d));
+    if (unknown) {
+      errors[path] = `Referência desconhecida '${unknown}'`;
+      continue;
+    }
+    const badFn = findUnknownFunction(node);
+    if (badFn) {
+      errors[path] = `Função desconhecida '${badFn}'`;
+      continue;
+    }
+    deps.set(
+      path,
+      list.filter((d) => Object.hasOwn(derived, d)),
+    );
+  }
+
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (path: string, chain: string[]): boolean => {
+    const s = state.get(path);
+    if (s === 'done') return true;
+    if (s === 'visiting') {
+      const cycle = [...chain.slice(chain.indexOf(path)), path].join(' -> ');
+      for (const p of chain.slice(chain.indexOf(path))) {
+        errors[p] ??= `Ciclo entre campos derivados: ${cycle}`;
+      }
+      return false;
+    }
+    state.set(path, 'visiting');
+    for (const dep of deps.get(path) ?? []) visit(dep, [...chain, path]);
+    state.set(path, 'done');
+    return true;
+  };
+  for (const path of deps.keys()) visit(path, []);
+  return errors;
+}
+
+function findUnknownFunction(node: FormulaNode): string | undefined {
+  switch (node.type) {
+    case 'call':
+      if (!Object.hasOwn(FUNCTIONS, node.fn)) return node.fn;
+      for (const a of node.args) {
+        const f = findUnknownFunction(a);
+        if (f) return f;
+      }
+      return undefined;
+    case 'unary':
+      return findUnknownFunction(node.operand);
+    case 'binary':
+      return findUnknownFunction(node.left) ?? findUnknownFunction(node.right);
+    case 'ternary':
+      return (
+        findUnknownFunction(node.cond) ??
+        findUnknownFunction(node.then) ??
+        findUnknownFunction(node.else)
+      );
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Como computeDerived, mas nunca lança: um campo com erro (ou que depende de
+ * um campo com erro) fica fora de `values` e ganha uma mensagem em `errors`.
+ * É o que a ficha usa em tempo de jogo, onde um erro não pode derrubar o resto.
+ */
+export function evaluateDerived(
+  derived: Record<string, string>,
+  base: Record<string, number>,
+): { values: Record<string, number>; errors: Record<string, string> } {
+  const values: Record<string, number> = {};
+  for (const [k, v] of Object.entries(base)) if (!Object.hasOwn(derived, k)) values[k] = v;
+  const errors: Record<string, string> = {};
+  const parsed = new Map<string, FormulaNode>();
+  for (const [path, src] of Object.entries(derived)) {
+    try {
+      parsed.set(path, parseFormula(src));
+    } catch (err) {
+      errors[path] = (err as Error).message;
+    }
+  }
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (path: string): void => {
+    if (state.get(path) === 'done') return;
+    if (state.get(path) === 'visiting') {
+      errors[path] = 'Ciclo entre campos derivados';
+      return;
+    }
+    state.set(path, 'visiting');
+    const node = parsed.get(path);
+    if (node) {
+      for (const dep of formulaDependencies(node)) {
+        if (Object.hasOwn(derived, dep)) visit(dep);
+      }
+      const brokenDep = formulaDependencies(node).find((d) => Object.hasOwn(errors, d));
+      if (errors[path] === undefined) {
+        if (brokenDep) errors[path] = `Depende de '${brokenDep}', que tem erro`;
+        else {
+          try {
+            values[path] = evaluateFormula(node, (p) =>
+              Object.hasOwn(values, p) ? values[p] : undefined,
+            );
+          } catch (err) {
+            errors[path] = (err as Error).message;
+          }
+        }
+      }
+    }
+    state.set(path, 'done');
+  };
+  for (const path of Object.keys(derived)) visit(path);
+  return { values, errors };
+}

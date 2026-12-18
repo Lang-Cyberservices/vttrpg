@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
-import type { Ack, CampaignRole, TokenDto } from '@vttrpg/shared';
+import type { Ack, CampaignRole } from '@vttrpg/shared';
 import type { AppContext } from '../context.js';
 import { AppError, badRequest, unauthorized } from '../http/errors.js';
 import { assertWritable, requireMember, type CampaignRow } from '../services/membership.js';
@@ -85,32 +85,6 @@ function allowEvent(socket: IoSocket): boolean {
     bucket.count = 0;
   }
   return ++bucket.count <= MAX_EVENTS_PER_WINDOW;
-}
-
-/**
- * Distribui a mudança de um token respeitando a camada do mestre e a cena
- * ativa (RN-005/RN-073). Mestres recebem tudo; jogadores só o que podem ver.
- */
-export function emitTokenChange(
-  io: IoServer,
-  campaign: CampaignRow,
-  sceneId: number,
-  before: TokenDto | null,
-  after: TokenDto | null,
-): void {
-  const gmRoom = rooms.gm(campaign.id);
-  if (after) io.to(gmRoom).emit(before ? 'token:updated' : 'token:created', { token: after });
-  else if (before) io.to(gmRoom).emit('token:deleted', { sceneId, tokenId: before.id });
-
-  if (campaign.activeSceneId !== sceneId) return;
-  const players = io.to(rooms.campaign(campaign.id)).except(gmRoom);
-  const visibleBefore = !!before && before.layer !== 'gm';
-  const visibleAfter = !!after && after.layer !== 'gm';
-  if (visibleAfter) {
-    players.emit(visibleBefore ? 'token:updated' : 'token:created', { token: after! });
-  } else if (visibleBefore) {
-    players.emit('token:deleted', { sceneId, tokenId: before!.id });
-  }
 }
 
 /** Sala que deve receber eventos de uma cena: todos se ativa, só mestres se não. */

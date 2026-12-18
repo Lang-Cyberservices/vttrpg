@@ -273,3 +273,10 @@ button.icon.active {
   height: 100vh;
   overflow: hidden;
 }
+
+/* Bloco leve dentro de painéis laterais. */
+.card-lite {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
