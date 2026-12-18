@@ -1,0 +1,27 @@
+{
+  "name": "@vttrpg/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cliente web do VTT (Vue 3).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vttrpg/dice": "*",
+    "@vttrpg/shared": "*",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-i18n": "^11.5.2",
+    "vue-router": "^5.7.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vue/tsconfig": "^0.9.1",
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.4.3"
+  }
+}

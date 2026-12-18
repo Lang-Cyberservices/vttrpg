@@ -1,0 +1,145 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f9;
+  --fg: #1d1b24;
+  --muted: #6b6878;
+  --card: #ffffff;
+  --border: #e2e0ea;
+  --accent: #7c3aed;
+  --ok: #15803d;
+  --error: #b91c1c;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15131b;
+    --fg: #ece9f5;
+    --muted: #9a96a8;
+    --card: #1f1c27;
+    --border: #2e2a39;
+    --accent: #a78bfa;
+    --ok: #4ade80;
+    --error: #f87171;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.brand {
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: none;
+}
+.locale {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.content {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.hero h1 {
+  margin: 0;
+}
+.hero p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+}
+.card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.status {
+  font-weight: 600;
+  margin: 0.25rem 0;
+}
+.status.ok,
+.checks .ok {
+  color: var(--ok);
+}
+.status.error,
+.checks .error {
+  color: var(--error);
+}
+.status.pending {
+  color: var(--muted);
+}
+.checks {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+button {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dice-form {
+  display: flex;
+  gap: 0.5rem;
+}
+.dice-form input {
+  flex: 1;
+}
+.roll {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}

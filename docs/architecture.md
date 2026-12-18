@@ -1,0 +1,69 @@
+# Arquitetura
+
+> Diretriz da spec: _o núcleo fornece as ferramentas; cada sistema de RPG define as regras; os módulos expandem as funcionalidades; a comunidade desenvolve o ecossistema._
+
+## Visão geral
+
+```
+┌──────────────── navegador ────────────────┐        ┌──────────── servidor (Node 24) ─────────────┐
+│ apps/web  (Vue 3 + Pinia + vue-i18n)      │  HTTP  │ apps/server (Fastify 5)                     │
+│  ├─ UI: fichas, chat, painéis             │◄──────►│  ├─ REST: contas, campanhas, assets          │
+│  ├─ mapa: PixiJS (M1)                     │  WS    │  ├─ tempo real: Socket.IO + Redis adapter    │
+│  └─ prévia de dados/fórmulas              │◄──────►│  ├─ regras autoritativas: dados, fórmulas,   │
+│        (mesmo código do servidor)         │        │  │   permissões, projeção por espectador     │
+└───────────────────────────────────────────┘        │  └─ persistência: Drizzle ORM                │
+                                                     └───────┬──────────────┬─────────────┬────────┘
+                                                             │              │             │
+                                                         MySQL 8.4       Redis        S3 / disco
+                                                       (fonte da     (pub/sub,       (mapas,
+                                                        verdade)      sessões)        imagens)
+```
+
+O **servidor é autoritativo**. O cliente envia _intenções_ (mover token, rolar 1d20+5, alterar campo), e o servidor valida a permissão (RN-006), aplica, persiste e distribui o resultado. Para cada destinatário, os dados passam por uma _projeção_ que remove o que ele não pode ver (RN-005).
+
+## Camadas da spec (seção 18) → pacotes
+
+| Camada (spec) | Responsabilidade                                                                                      | Onde fica                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 18.1 Núcleo   | Usuários, autenticação, campanhas, participantes, permissões, cenas, tokens, tempo real, persistência | `apps/server`, `packages/shared`                         |
+| 18.2 Sistemas | Modelos de ator e item, atributos, fórmulas, regras, ações, fichas                                    | `packages/formula`, `packages/dice`, `systems/*` (M2–M3) |
+| 18.3 Conteúdo | Compêndios, pacotes, import/export, versionamento                                                     | `apps/server` (módulo `content`, M6)                     |
+| 18.4 Extensão | Eventos, hooks, UI adicional, automações, integrações                                                 | `packages/sdk` (M7)                                      |
+| 18.5 Visual   | Fichas, painéis, inventários, combate, mapa                                                           | `apps/web`                                               |
+
+O núcleo **não conhece** nenhum sistema de RPG específico. Ele trabalha com schemas, fórmulas e ações fornecidos pelo sistema ativo da campanha.
+
+## Pacotes
+
+| Pacote            | Conteúdo                                                                                                           | Roda em                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `@vttrpg/dice`    | Parser e roller de expressões (`4d6kh3+2`, `2d20kl1`, `3d6!`, `2d6r1`), com RNG criptográfico e limites anti-abuso | servidor (oficial) e cliente (prévia) |
+| `@vttrpg/formula` | Parser Pratt sem `eval`, funções em lista fechada, dependências e campos derivados com detecção de ciclo           | servidor e cliente                    |
+| `@vttrpg/shared`  | Schemas Zod do protocolo HTTP/WS, papéis e níveis de posse                                                         | servidor e cliente                    |
+| `@vttrpg/server`  | API, tempo real, persistência e migrações                                                                          | Node                                  |
+| `@vttrpg/web`     | Cliente Vue                                                                                                        | navegador                             |
+
+Os pacotes de `packages/*` exportam o código TypeScript direto (`"exports": "./src/index.ts"`), sem etapa de build própria:
+
+- no dev, o `tsx` (servidor) e o Vite (web) consomem esse código diretamente;
+- no build de produção, o servidor é empacotado com esbuild (`apps/server/scripts/build.mjs`), embutindo os `@vttrpg/*` e deixando as dependências de terceiros externas.
+
+## Persistência
+
+- MySQL 8.4 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema.
+- As migrações são versionadas com drizzle-kit (`apps/server/drizzle/`) e aplicadas por `make migrate` (RNF-010). **Nunca edite uma migração já aplicada**: gere uma nova com `make migrate-generate name=...`.
+- Os agregados editáveis têm uma coluna `version` para escrita otimista (RNF-005).
+- Em dev, o banco roda em Docker. **Em produção não**: aponte `DATABASE_URL` para um MySQL gerenciado ou instalado no host.
+
+## Hospedagem
+
+- **Self-host:** uma imagem (servidor e web estático) mais MySQL. O Redis é opcional com um processo só e obrigatório para escalar. Os assets podem ficar em disco local.
+- **Serviço central:** vários processos atrás de um balanceador, com Redis (adapter do Socket.IO e sessões) e S3 ou R2 para os assets.
+
+## Segurança (RNF-006)
+
+- Toda leitura e escrita é autorizada no servidor; a UI só esconde, nunca protege.
+- As fórmulas não executam código: só o parser próprio, com funções em lista fechada.
+- Os dados usam `crypto.getRandomValues` com amostragem por rejeição. O resultado oficial vem sempre do servidor.
+- Os limites de tamanho de expressão, quantidade de dados e profundidade de fórmula protegem contra DoS.
+- O código de terceiros (módulos de servidor, M7) roda em sandbox com capacidades declaradas.

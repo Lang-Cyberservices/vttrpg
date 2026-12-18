@@ -1,0 +1,13 @@
+{
+  "name": "@vttrpg/formula",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Avaliador seguro de fórmulas e campos derivados (RN-023, RN-034, RN-035).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

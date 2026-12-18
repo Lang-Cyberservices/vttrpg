@@ -1,0 +1,6 @@
+dist/
+coverage/
+node_modules/
+apps/server/drizzle/
+spec/
+package-lock.json

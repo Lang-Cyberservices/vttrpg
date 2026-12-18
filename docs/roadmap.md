@@ -1,0 +1,96 @@
+# Roteiro
+
+Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seção 19 da spec). As referências RN e RNF apontam para `spec/vttRpg.pdf`; as mudanças propostas à spec estão em `docs/spec-review.md`.
+
+| Marco                                | Status       | Foco                                                           |
+| ------------------------------------ | ------------ | -------------------------------------------------------------- |
+| M0 Fundação                          | ✅ concluído | Monorepo, infra de dev, CI local, motor de dados e de fórmulas |
+| M1 Mesa jogável                      | ⏭ próximo    | Jogar uma sessão com mapa, tokens, chat e dados                |
+| M2 Atores e fichas                   |              | Fase 1 da spec                                                 |
+| M3 Sistemas plugáveis                |              | Fase 2 da spec                                                 |
+| M4 Visão e luz                       |              | Portar o motor de visão do PlanarAlly                          |
+| M5 Combate e inventário              |              | Fase 3 da spec                                                 |
+| M6 Compêndios, diário, import/export |              | Fases 4, 12 e 15 da spec                                       |
+| M7 Módulos e SDK                     |              | Fase 5 da spec                                                 |
+| M8 Ecossistema                       |              | Fase 6 da spec                                                 |
+
+## M0 — Fundação ✅
+
+- Monorepo com npm workspaces (`apps/server`, `apps/web`, `packages/*`).
+- `docker-compose.yml` de dev com MySQL 8.4, Redis, MinIO e Mailpit, sem política de restart.
+- `Makefile` com infra, dev, testes, lint, typecheck, migrações e seed.
+- **Servidor:** Fastify 5, config validada por Zod, Drizzle ORM em MySQL, migração inicial (`users`, `campaigns`, `campaign_members`) e `/health` verificando MySQL e Redis.
+- **Web:** Vue 3, Pinia, vue-router e vue-i18n (pt-BR e en, RNF-007), com uma página de status.
+- **`@vttrpg/dice`:** parser e roller completos (RN-050, RN-051, RN-054), com RNG criptográfico e limites anti-abuso.
+- **`@vttrpg/formula`:** avaliador seguro sem `eval` (RN-023), dependências e campos derivados com detecção de ciclo (RN-034, RN-035).
+- **`@vttrpg/shared`:** níveis de posse e papéis (RN-001…005), schemas do protocolo.
+- Testes unitários e de integração (MySQL e Redis reais) via Vitest (RNF-008).
+
+## M1 — Mesa jogável
+
+**Critério de pronto:** quatro pessoas jogam uma sessão com mapa, tokens, chat e dados, cada uma no seu navegador.
+
+- **Contas:** cadastro, login com argon2, sessão em cookie guardada no Redis e logout.
+- **Campanhas:** criar, editar, arquivar e bloquear (RN-010, RN-013, RN-014). Papéis por campanha (RN-001, RN-002).
+- **Convites:** por link ou código, com validade e limite de usos (RN-012).
+- **Tempo real:** Socket.IO com `@socket.io/redis-adapter`, uma sala por campanha, autorização em todo evento (RN-006) e escrita otimista por `version` (RNF-005).
+- **Assets:** upload de imagens para S3 (MinIO em dev) ou disco local (self-host).
+- **Cenas:** mapa em imagem, grade configurável, tokens arrastáveis, camadas básicas (mapa, tokens, GM) e névoa manual (o mestre revela e esconde áreas). Renderização com PixiJS v8.
+- **Chat:** mensagens e sussurros. Rolagens **executadas no servidor** (RN-056) com visibilidade pública, privada, oculta ou direcionada (RN-055).
+- **Mapa:** régua e ping.
+- **Testes:** Playwright e2e com dois navegadores na mesma cena.
+
+## M2 — Atores e fichas (Fase 1 da spec)
+
+- `actors`, `actor_ownership` e `tokens` vinculados ou não vinculados com _delta_ (spec-review §1, §2).
+- Sistema genérico **“Simples”**: atributos livres definidos pelo mestre.
+- Campos derivados com `@vttrpg/formula` (RN-033…035), barras no token ligadas a atributos (RN-072, RN-075).
+- Projeção por espectador e visibilidade por campo (RN-005).
+- `change_log` (RN-036). Duplicação com seleção do que copiar (RN-038).
+- **Critério:** um jogador cria um personagem, abre a ficha, move o token e vê os dados atualizados sem duplicação.
+
+## M3 — Sistemas plugáveis (Fase 2 da spec)
+
+- Manifest (RN-021), loader, versionamento e compatibilidade semver com o núcleo (RN-025).
+- Vários sistemas instalados ao mesmo tempo (RN-026).
+- Renderer de layout declarativo de ficha (RN-031, RN-032).
+- Ações declarativas (rolar, dano, cura, consumo e condição).
+- Segundo sistema: subset do **SRD 5.1** (CC-BY-4.0).
+- Troca de sistema com validação de compatibilidade (RN-011).
+- **Critério:** os dois sistemas rodam na mesma instalação sem mudar o núcleo.
+
+## M4 — Visão e luz
+
+- Paredes, portas, luzes, visão dinâmica e andares (RN-073, RN-074).
+- Porte do algoritmo de triangulação do PlanarAlly, com aviso MIT.
+- Visibilidade configurável de nome, barras e condições (RN-075).
+- Restrições de movimento (RN-076).
+
+## M5 — Combate e inventário (Fase 3 da spec)
+
+- **Iniciativa:** regras do sistema, turnos, rodadas e participante ativo (RN-060…063, RN-067).
+- **Condições e efeitos:** efeitos com duração em rodadas, turnos, tempo real ou ilimitada (RN-064, RN-065).
+- **Dano:** aplicação definida pelo sistema (RN-066).
+- **Inventário:** inventário, equipamento por slot, quantidade e consumo, modificadores automáticos (RN-040…045).
+- **Critério:** uma sessão de combate completa com fichas e regras do sistema selecionado.
+
+## M6 — Compêndios, diário e import/export (Fases 4, 12 e 15 da spec)
+
+- **Compêndios:** pacotes de conteúdo com licença, autoria e dependências (RN-080…084). A importação guarda a origem e não sobrescreve edições locais.
+- **Diário:** diário com visibilidade e associações (RN-090…092), histórico de versões (RN-093) e registro de sessões (RN-094).
+- **Import/export:** export e import de campanha em zip com JSON versionado e assets (RN-120…122).
+- **Backup:** backup e restore documentados (RN-123).
+- **Critério:** o mestre importa uma criatura do compêndio e a usa na cena na hora.
+
+## M7 — Módulos e SDK (Fase 5 da spec)
+
+- API pública versionada (RN-110, RN-115).
+- Eventos do núcleo (RN-112, RN-104).
+- Manifest com dependências e capacidades, autorizadas pelo admin ou mestre (RN-113, RN-114).
+- Módulos de servidor em sandbox (RN-116).
+- Macros (RN-100…103).
+- **Critério:** um desenvolvedor cria uma extensão sem mudar o núcleo.
+
+## M8 — Ecossistema (Fase 6 da spec)
+
+Catálogo de sistemas, módulos e conteúdo, documentação para desenvolvedores, guia de contribuição, processo de publicação e testes de compatibilidade.

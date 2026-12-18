@@ -1,0 +1,127 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+# Carrega .env (se existir) para os comandos do make
+-include .env
+export
+
+COMPOSE := docker compose
+MYSQL_ROOT_PASSWORD := 123root4
+NPM := npm
+
+.PHONY: help
+help: ## Lista os comandos disponíveis
+	@awk 'BEGIN {FS = ":.*?## "; printf "\nUso: make \033[36m<alvo>\033[0m\n"} \
+		/^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } \
+		/^[a-zA-Z0-9_-]+:.*?## / { printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+##@ Infraestrutura (Docker, só dev)
+
+.PHONY: up
+up: .env ## Sobe MySQL, Redis, MinIO e Mailpit
+	$(COMPOSE) up -d --wait mysql redis minio mailpit
+	$(COMPOSE) up minio-init
+
+.PHONY: down
+down: ## Para e remove os containers (mantém os volumes)
+	$(COMPOSE) down
+
+.PHONY: db-up
+db-up: .env ## Sobe só o MySQL e espera ficar saudável
+	$(COMPOSE) up -d --wait mysql
+
+.PHONY: test-infra
+test-infra: .env ## Sobe só o que os testes de integração usam (MySQL + Redis)
+	$(COMPOSE) up -d --wait mysql redis
+
+.PHONY: db-shell
+db-shell: ## Abre o cliente mysql como root no banco vttrpg
+	$(COMPOSE) exec mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) vttrpg
+
+.PHONY: db-reset
+db-reset: ## APAGA o volume do MySQL e recria do zero (pede confirmação)
+	@read -p "Isso apaga TODOS os dados do MySQL de dev. Digite 'sim' para continuar: " ans; \
+	if [ "$$ans" != "sim" ]; then echo "Cancelado."; exit 1; fi
+	$(COMPOSE) rm -sf mysql
+	docker volume rm -f vttrpg_mysql-data
+	$(COMPOSE) up -d --wait mysql
+	$(MAKE) migrate
+
+.PHONY: logs
+logs: ## Segue os logs dos containers (ex.: make logs s=mysql)
+	$(COMPOSE) logs -f $(s)
+
+.PHONY: ps
+ps: ## Mostra o estado dos containers
+	$(COMPOSE) ps -a
+
+##@ Desenvolvimento
+
+.env:
+	cp .env.example .env
+
+.PHONY: install
+install: .env ## Instala as dependências (npm workspaces)
+	$(NPM) install
+
+.PHONY: dev
+dev: up ## Sobe a infra e roda servidor + web em modo watch
+	$(NPM) run dev
+
+.PHONY: build
+build: ## Compila todos os pacotes e apps
+	$(NPM) run build
+
+##@ Qualidade
+
+.PHONY: test
+test: test-infra ## Roda todos os testes (unitários + integração)
+	$(NPM) test
+
+.PHONY: test-unit
+test-unit: ## Roda só os testes unitários (não precisa de Docker)
+	$(NPM) run test:unit
+
+.PHONY: test-integration
+test-integration: test-infra ## Roda os testes de integração (MySQL vttrpg_test + Redis)
+	$(NPM) run test:integration
+
+.PHONY: test-e2e
+test-e2e: ## Testes end-to-end (Playwright, a partir do M1)
+	@echo "Ainda não há testes e2e: entram no M1 com Playwright."
+
+.PHONY: lint
+lint: ## Roda o ESLint
+	$(NPM) run lint
+
+.PHONY: typecheck
+typecheck: ## Checa tipos em todos os workspaces
+	$(NPM) run typecheck
+
+.PHONY: format
+format: ## Formata o código com Prettier
+	$(NPM) run format
+
+.PHONY: check
+check: lint typecheck test ## lint + typecheck + test (o que o CI deve rodar)
+
+##@ Banco de dados
+
+.PHONY: migrate
+migrate: db-up ## Aplica as migrações pendentes no banco de dev
+	$(NPM) run db:migrate -w @vttrpg/server
+
+.PHONY: migrate-generate
+migrate-generate: ## Gera uma migração a partir do schema (ex.: make migrate-generate name=add_actors)
+	$(NPM) run db:generate -w @vttrpg/server -- $(if $(name),--name $(name),)
+
+.PHONY: seed
+seed: migrate ## Popula o banco de dev com dados de exemplo
+	$(NPM) run db:seed -w @vttrpg/server
+
+##@ Limpeza
+
+.PHONY: clean
+clean: ## Remove node_modules, dist e coverage (não mexe no Docker)
+	rm -rf node_modules apps/*/node_modules packages/*/node_modules \
+		apps/*/dist packages/*/dist coverage

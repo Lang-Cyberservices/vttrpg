@@ -1,0 +1,16 @@
+{
+  "name": "@vttrpg/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tipos, schemas Zod do protocolo e regras de permissão compartilhados entre servidor e cliente.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

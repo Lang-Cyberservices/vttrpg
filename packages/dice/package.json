@@ -1,0 +1,13 @@
+{
+  "name": "@vttrpg/dice",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Motor de rolagem de dados independente de sistema (RN-050..056).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
