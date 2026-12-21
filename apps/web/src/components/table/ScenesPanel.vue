@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { AMBIENTS, MAX_FLOORS, type FloorDto, type SceneVision } from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
 import { useTableStore } from '../../stores/table.js';
 
@@ -100,19 +101,64 @@ function saveScene(): Promise<void> {
   );
 }
 
-async function replaceMap(e: Event): Promise<void> {
-  const file = (e.target as HTMLInputElement).files?.[0];
+// ---------- Visão e movimento (RN-073, RN-076) ----------
+function setVision(patch: Partial<SceneVision>): Promise<void> {
+  const current = table.scene!.vision;
+  return run(() => table.updateScene({ vision: { ...current, ...patch } }));
+}
+
+function resetExploration(): void {
+  if (confirm(t('game.vision.resetConfirm'))) void run(() => table.resetExploration());
+}
+
+// ---------- Andares (RN-074) ----------
+const newFloor = ref('');
+
+function addFloor(): Promise<void> {
+  const name =
+    newFloor.value.trim() || t('game.floors.defaultName', { n: table.scene!.floors.length + 1 });
+  return run(async () => {
+    await table.createFloor(name);
+    newFloor.value = '';
+  });
+}
+
+function renameFloor(f: FloorDto, name: string): void {
+  if (name.trim() && name !== f.name)
+    void run(() => table.updateFloor(f.id, { name: name.trim() }));
+}
+
+function moveFloor(index: number, delta: number): Promise<void> {
+  const floors = table.scene!.floors;
+  const a = floors[index];
+  const b = floors[index + delta];
+  if (!a || !b) return Promise.resolve();
+  return run(async () => {
+    await table.updateFloor(a.id, { sort: b.sort === a.sort ? a.sort + delta : b.sort });
+    await table.updateFloor(b.id, { sort: a.sort });
+  });
+}
+
+function removeFloor(f: FloorDto): void {
+  if (confirm(t('game.floors.confirmDelete', { name: f.name }))) {
+    void run(() => table.deleteFloor(f.id));
+  }
+}
+
+async function replaceMap(f: FloorDto, e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
   busy.value = true;
   await run(async () => {
     const asset = await uploadAsset(props.campaignId, file);
-    await table.updateScene({
-      mapAssetId: asset.id,
-      ...(asset.width && asset.height
-        ? { width: clampSize(asset.width), height: clampSize(asset.height) }
-        : {}),
-    });
+    await table.updateFloor(f.id, { mapAssetId: asset.id });
+    // O primeiro andar define o tamanho da cena.
+    if (f.id === table.scene?.floors[0]?.id && asset.width && asset.height) {
+      await table.updateScene({ width: clampSize(asset.width), height: clampSize(asset.height) });
+    }
   });
+  input.value = '';
   busy.value = false;
 }
 
@@ -226,21 +272,152 @@ function removeScene(id: number): void {
         </div>
       </details>
 
+      <details open>
+        <summary>{{ t('game.vision.title') }}</summary>
+        <div class="stack">
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="table.scene.vision.enabled"
+              :disabled="table.readOnly"
+              @change="setVision({ enabled: ($event.target as HTMLInputElement).checked })"
+            />
+            {{ t('game.vision.enabled') }}
+          </label>
+          <label>
+            {{ t('game.vision.ambient') }}
+            <select
+              :value="table.scene.vision.ambient"
+              :disabled="table.readOnly"
+              @change="
+                setVision({
+                  ambient: ($event.target as HTMLSelectElement).value as SceneVision['ambient'],
+                })
+              "
+            >
+              <option v-for="a in AMBIENTS" :key="a" :value="a">
+                {{ t(`game.vision.ambients.${a}`) }}
+              </option>
+            </select>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="table.scene.vision.exploration"
+              :disabled="table.readOnly"
+              @change="setVision({ exploration: ($event.target as HTMLInputElement).checked })"
+            />
+            {{ t('game.vision.exploration') }}
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="table.scene.movement === 'locked'"
+              :disabled="table.readOnly"
+              @change="
+                run(() =>
+                  table.updateScene({
+                    movement: ($event.target as HTMLInputElement).checked ? 'locked' : 'free',
+                  }),
+                )
+              "
+            />
+            {{ t('game.vision.lockMovement') }}
+          </label>
+          <button
+            type="button"
+            class="secondary"
+            :disabled="table.readOnly || !table.scene.vision.exploration"
+            @click="resetExploration"
+          >
+            {{ t('game.vision.resetExploration') }}
+          </button>
+          <p class="muted small">{{ t('game.vision.hint') }}</p>
+        </div>
+      </details>
+
+      <details open>
+        <summary>{{ t('game.floors.title') }}</summary>
+        <ul class="list floors">
+          <li
+            v-for="(f, i) in table.scene.floors"
+            :key="f.id"
+            class="floor"
+            :class="{ current: f.id === table.floor?.id }"
+          >
+            <div class="row">
+              <input
+                class="grow"
+                :value="f.name"
+                maxlength="60"
+                :aria-label="t('game.floors.name')"
+                :disabled="table.readOnly"
+                @change="renameFloor(f, ($event.target as HTMLInputElement).value)"
+              />
+              <button
+                v-if="f.id !== table.floor?.id"
+                type="button"
+                class="secondary small-btn"
+                @click="table.setFloor(f.id)"
+              >
+                {{ t('game.scenes.view') }}
+              </button>
+              <button
+                type="button"
+                class="secondary small-btn"
+                :aria-label="t('game.floors.up')"
+                :disabled="i === 0 || table.readOnly"
+                @click="moveFloor(i, -1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="secondary small-btn"
+                :aria-label="t('game.floors.down')"
+                :disabled="i === table.scene.floors.length - 1 || table.readOnly"
+                @click="moveFloor(i, 1)"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                class="danger small-btn"
+                :aria-label="t('common.delete')"
+                :disabled="table.scene.floors.length <= 1 || table.readOnly"
+                @click="removeFloor(f)"
+              >
+                ✕
+              </button>
+            </div>
+            <label class="small">
+              {{ t('game.floors.map') }}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                :disabled="busy || table.readOnly"
+                @change="replaceMap(f, $event)"
+              />
+            </label>
+          </li>
+        </ul>
+        <form v-if="table.scene.floors.length < MAX_FLOORS" class="row" @submit.prevent="addFloor">
+          <input
+            v-model="newFloor"
+            class="grow"
+            maxlength="60"
+            :placeholder="t('game.floors.newPlaceholder')"
+          />
+          <button type="submit" :disabled="table.readOnly">{{ t('game.floors.add') }}</button>
+        </form>
+      </details>
+
       <details>
         <summary>{{ table.scene.name }}</summary>
         <form class="stack" @submit.prevent="saveScene">
           <label>
             {{ t('game.scenes.name') }}
             <input v-model="form.name" maxlength="120" required />
-          </label>
-          <label>
-            {{ t('game.scenes.map') }}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              :disabled="busy"
-              @change="replaceMap"
-            />
           </label>
           <div class="grid-2">
             <label>
@@ -283,7 +460,16 @@ function removeScene(id: number): void {
 .scenes {
   padding: 0.5rem 0.9rem 1rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+/* Sem largura própria: o campo ocupa só o que sobra na linha. */
+.floor .row input {
+  width: 0;
+  min-width: 0;
+}
+input[type='file'] {
+  max-width: 100%;
 }
 .current {
   font-weight: 600;
@@ -313,6 +499,22 @@ summary {
 .grid-2 {
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+.floors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.floor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.floor.current {
+  border-color: var(--accent);
 }
 input[type='color'] {
   padding: 0.1rem;

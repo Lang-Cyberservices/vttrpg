@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { TOKEN_LAYERS, type TokenLayer } from '@vttrpg/shared';
+import {
+  TOKEN_DISPLAYS,
+  TOKEN_LAYERS,
+  type TokenDisplay,
+  type TokenDto,
+  type TokenLayer,
+} from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
 import { useLocalized } from '../../composables/localized.js';
 import { useTableStore } from '../../stores/table.js';
@@ -78,12 +84,33 @@ const edit = ref({
   actorLink: false,
   bar1: null as string | null,
   bar2: null as string | null,
+  floorId: 0,
+  visionEnabled: false,
+  /** Visão no escuro; vazio = nenhuma. */
+  visionRange: '' as number | '',
+  lightOn: false,
+  lightBright: 0,
+  lightDim: 0,
+  lightColor: '#ffd27f',
+  displayName: 'always' as TokenDisplay,
+  displayBars: 'always' as TokenDisplay,
 });
+const units = computed(() => table.scene?.gridUnits ?? '');
 watch(
   () => table.selectedToken,
   (tok) => {
     if (!tok) return;
+    const cell = table.scene?.gridDistance ?? 1.5;
     edit.value = {
+      floorId: tok.floorId,
+      visionEnabled: tok.vision.enabled,
+      visionRange: tok.vision.range ?? '',
+      lightOn: tok.light !== null,
+      lightBright: tok.light?.bright ?? cell * 4,
+      lightDim: tok.light?.dim ?? cell * 8,
+      lightColor: tok.light?.color ?? '#ffd27f',
+      displayName: tok.displayName,
+      displayBars: tok.displayBars,
       name: tok.name,
       color: tok.color,
       size: tok.width,
@@ -114,8 +141,34 @@ function save(): Promise<void> {
       actorLink: e.actorLink,
       bar1: e.bar1,
       bar2: e.bar2,
+      floorId: e.floorId,
+      vision: {
+        enabled: e.visionEnabled,
+        range: e.visionRange === '' ? null : Number(e.visionRange),
+      },
+      light: e.lightOn
+        ? {
+            bright: e.lightBright,
+            dim: Math.max(e.lightDim, e.lightBright),
+            color: e.lightColor,
+            alpha: tok.light?.alpha ?? 0.25,
+          }
+        : null,
+      displayName: e.displayName,
+      displayBars: e.displayBars,
     }),
   );
+}
+
+function select(tok: TokenDto): void {
+  table.selectedTokenId = tok.id;
+  if (tok.floorId !== table.floor?.id) table.setFloor(tok.floorId);
+}
+
+function toggleViewAs(): void {
+  const tok = table.selectedToken;
+  if (!tok) return;
+  table.viewAsTokenId = table.viewAsTokenId === tok.id ? null : tok.id;
 }
 
 async function replaceImage(ev: Event): Promise<void> {
@@ -155,10 +208,13 @@ function openSheet(): void {
         :key="tok.id"
         class="row clickable"
         :class="{ current: tok.id === table.selectedTokenId }"
-        @click="table.selectedTokenId = tok.id"
+        @click="select(tok)"
       >
         <span class="swatch" :style="{ background: tok.color }" />
         <span class="grow">{{ tok.name }}</span>
+        <span v-if="(table.scene?.floors.length ?? 0) > 1" class="muted small">
+          {{ table.scene?.floors.find((f) => f.id === tok.floorId)?.name }}
+        </span>
         <span class="muted small">{{ t(`game.tokens.layers.${tok.layer}`) }}</span>
       </li>
     </ul>
@@ -169,7 +225,20 @@ function openSheet(): void {
 
     <template v-if="table.isGm">
       <section v-if="table.selectedToken" class="card-lite">
-        <h3>{{ t('game.tokens.selected') }}</h3>
+        <h3 class="row">
+          <span class="grow">{{ t('game.tokens.selected') }}</span>
+          <button
+            v-if="table.scene?.vision.enabled"
+            type="button"
+            class="secondary small-btn"
+            :class="{ active: table.viewAsTokenId === table.selectedToken.id }"
+            :aria-pressed="table.viewAsTokenId === table.selectedToken.id"
+            :title="t('game.vision.viewAsHint')"
+            @click="toggleViewAs"
+          >
+            👁 {{ t('game.vision.viewAs') }}
+          </button>
+        </h3>
         <form class="stack" @submit.prevent="save">
           <label>
             {{ t('game.tokens.name') }}
@@ -226,6 +295,71 @@ function openSheet(): void {
               </label>
             </div>
           </template>
+          <label v-if="(table.scene?.floors.length ?? 0) > 1">
+            {{ t('game.floors.floor') }}
+            <select v-model="edit.floorId">
+              <option v-for="f in table.scene?.floors" :key="f.id" :value="f.id">
+                {{ f.name }}
+              </option>
+            </select>
+          </label>
+          <fieldset>
+            <legend>{{ t('game.vision.tokenVision') }}</legend>
+            <label class="check">
+              <input v-model="edit.visionEnabled" type="checkbox" />
+              {{ t('game.vision.hasVision') }}
+            </label>
+            <label>
+              {{ t('game.vision.darkvision', { units }) }}
+              <input
+                v-model.number="edit.visionRange"
+                type="number"
+                min="0"
+                step="0.5"
+                :placeholder="t('common.none')"
+                :disabled="!edit.visionEnabled"
+              />
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>{{ t('game.vision.tokenLight') }}</legend>
+            <label class="check">
+              <input v-model="edit.lightOn" type="checkbox" />
+              {{ t('game.vision.carriesLight') }}
+            </label>
+            <div v-if="edit.lightOn" class="grid-2">
+              <label>
+                {{ t('game.vision.bright', { units }) }}
+                <input v-model.number="edit.lightBright" type="number" min="0" step="0.5" />
+              </label>
+              <label>
+                {{ t('game.vision.dim', { units }) }}
+                <input v-model.number="edit.lightDim" type="number" min="0" step="0.5" />
+              </label>
+              <label>
+                {{ t('game.vision.color') }}
+                <input v-model="edit.lightColor" type="color" />
+              </label>
+            </div>
+          </fieldset>
+          <div class="grid-2">
+            <label>
+              {{ t('game.tokens.displayName') }}
+              <select v-model="edit.displayName">
+                <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
+                  {{ t(`game.tokens.displays.${d}`) }}
+                </option>
+              </select>
+            </label>
+            <label>
+              {{ t('game.tokens.displayBars') }}
+              <select v-model="edit.displayBars">
+                <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
+                  {{ t(`game.tokens.displays.${d}`) }}
+                </option>
+              </select>
+            </label>
+          </div>
           <fieldset>
             <legend>{{ t('game.tokens.controlledBy') }}</legend>
             <label v-for="m in players" :key="m.userId" class="check">
@@ -306,7 +440,11 @@ function openSheet(): void {
 .tokens {
   padding: 0.5rem 0.9rem 1rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+input[type='file'] {
+  max-width: 100%;
 }
 .clickable {
   cursor: pointer;
@@ -322,6 +460,15 @@ function openSheet(): void {
 .card-lite h3 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
+}
+.small-btn {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.small-btn.active {
+  background: var(--accent);
+  color: #fff;
 }
 summary {
   cursor: pointer;

@@ -15,10 +15,17 @@ import {
 } from 'drizzle-orm/mysql-core';
 import {
   CAMPAIGN_ROLES,
+  DOOR_STATES,
   MESSAGE_VISIBILITIES,
   OWNERSHIP_LEVELS,
+  SCENE_MOVEMENT,
+  TOKEN_DISPLAYS,
   TOKEN_LAYERS,
+  WALL_DOORS,
   type ChangeDto,
+  type SceneVision,
+  type TokenLight,
+  type TokenVision,
   type FogState,
   type OwnershipLevel,
   type SheetValues,
@@ -154,7 +161,6 @@ export const scenes = mysqlTable(
       .references(() => campaigns.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 120 }).notNull(),
     sort: int('sort', { unsigned: true }).notNull().default(0),
-    mapAssetId: fk('map_asset_id').references(() => assets.id, { onDelete: 'set null' }),
     width: int('width', { unsigned: true }).notNull().default(2100),
     height: int('height', { unsigned: true }).notNull().default(1400),
     gridSize: int('grid_size', { unsigned: true }).notNull().default(70),
@@ -167,11 +173,87 @@ export const scenes = mysqlTable(
       .$type<FogState>()
       .notNull()
       .default(sql`(JSON_OBJECT('enabled', false, 'ops', JSON_ARRAY()))`),
+    /** Visão dinâmica e luz ambiente (RN-073). */
+    vision: json('vision')
+      .$type<SceneVision>()
+      .notNull()
+      .default(sql`(JSON_OBJECT('enabled', false, 'ambient', 'bright', 'exploration', false))`),
+    /** RN-076: o mestre trava o movimento dos jogadores. */
+    movement: mysqlEnum('movement', SCENE_MOVEMENT).notNull().default('free'),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index('scenes_campaign_idx').on(t.campaignId)],
+);
+
+/** Andares de uma cena (RN-074): cada um com o seu mapa, tokens, paredes e luzes. */
+export const sceneFloors = mysqlTable(
+  'scene_floors',
+  {
+    id: id(),
+    sceneId: fk('scene_id')
+      .notNull()
+      .references(() => scenes.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 60 }).notNull(),
+    sort: int('sort', { unsigned: true }).notNull().default(0),
+    mapAssetId: fk('map_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('scene_floors_scene_idx').on(t.sceneId, t.sort)],
+);
+
+/** Segmentos de parede e portas (RN-073). Coordenadas em pixels da cena. */
+export const walls = mysqlTable(
+  'walls',
+  {
+    id: id(),
+    sceneId: fk('scene_id')
+      .notNull()
+      .references(() => scenes.id, { onDelete: 'cascade' }),
+    floorId: fk('floor_id')
+      .notNull()
+      .references(() => sceneFloors.id, { onDelete: 'cascade' }),
+    x1: double('x1').notNull(),
+    y1: double('y1').notNull(),
+    x2: double('x2').notNull(),
+    y2: double('y2').notNull(),
+    sight: boolean('sight').notNull().default(true),
+    move: boolean('move').notNull().default(true),
+    door: mysqlEnum('door', WALL_DOORS).notNull().default('none'),
+    doorState: mysqlEnum('door_state', DOOR_STATES).notNull().default('closed'),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('walls_scene_idx').on(t.sceneId)],
+);
+
+/** Luzes da cena. Raios em unidades da cena. */
+export const lights = mysqlTable(
+  'lights',
+  {
+    id: id(),
+    sceneId: fk('scene_id')
+      .notNull()
+      .references(() => scenes.id, { onDelete: 'cascade' }),
+    floorId: fk('floor_id')
+      .notNull()
+      .references(() => sceneFloors.id, { onDelete: 'cascade' }),
+    x: double('x').notNull(),
+    y: double('y').notNull(),
+    bright: double('bright').notNull().default(6),
+    dim: double('dim').notNull().default(12),
+    color: varchar('color', { length: 7 }).notNull().default('#ffd28a'),
+    alpha: double('alpha').notNull().default(0.25),
+    enabled: boolean('enabled').notNull().default(true),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('lights_scene_idx').on(t.sceneId)],
 );
 
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
@@ -265,6 +347,9 @@ export const tokens = mysqlTable(
     sceneId: fk('scene_id')
       .notNull()
       .references(() => scenes.id, { onDelete: 'cascade' }),
+    floorId: fk('floor_id')
+      .notNull()
+      .references(() => sceneFloors.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 100 }).notNull(),
     imageAssetId: fk('image_asset_id').references(() => assets.id, { onDelete: 'set null' }),
     x: double('x').notNull().default(0),
@@ -286,11 +371,25 @@ export const tokens = mysqlTable(
       .default(sql`(JSON_OBJECT())`),
     bar1: varchar('bar1', { length: 32 }),
     bar2: varchar('bar2', { length: 32 }),
+    /** Fonte de visão (RN-073). */
+    vision: json('vision')
+      .$type<TokenVision>()
+      .notNull()
+      .default(sql`(JSON_OBJECT('enabled', false, 'range', NULL))`),
+    /** Luz que o token carrega. */
+    light: json('light').$type<TokenLight>(),
+    /** RN-075: quem vê nome e barras. */
+    displayName: mysqlEnum('display_name', TOKEN_DISPLAYS).notNull().default('always'),
+    displayBars: mysqlEnum('display_bars', TOKEN_DISPLAYS).notNull().default('always'),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('tokens_scene_idx').on(t.sceneId), index('tokens_actor_idx').on(t.actorId)],
+  (t) => [
+    index('tokens_scene_idx').on(t.sceneId),
+    index('tokens_actor_idx').on(t.actorId),
+    index('tokens_floor_idx').on(t.floorId),
+  ],
 );
 
 /** Chat e rolagens (RN-050..056). */

@@ -29,6 +29,20 @@
       "when": 1797619845550,
       "tag": "0003_m3_sistemas",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1797862245812,
+      "tag": "0004_m4_visao",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797862256805,
+      "tag": "0005_m4_mapa_por_andar",
+      "breakpoints": true
     }
   ]
 }

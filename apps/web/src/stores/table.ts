@@ -4,6 +4,14 @@ import { io, type Socket } from 'socket.io-client';
 import { i18n } from '../i18n/index.js';
 import {
   canEditToken,
+  isVisionSource,
+  toSightToken,
+  type CreateLightInput,
+  type FloorDto,
+  type LightDto,
+  type WallDto,
+  type WallFields,
+  type WallPreset,
   type ActorDto,
   type ActorPatch,
   type ChangeLogEntryDto,
@@ -30,6 +38,7 @@ import {
   type TokenDto,
   type UpdateTokenInput,
 } from '@vttrpg/shared';
+import { firstBlockingHit } from '@vttrpg/vision';
 
 export class SocketError extends Error {
   constructor(
@@ -64,6 +73,18 @@ export const useTableStore = defineStore('table', () => {
   const scenes = ref<SceneSummaryDto[]>([]);
   const scene = ref<SceneDto | null>(null);
   const tokens = ref<TokenDto[]>([]);
+  const walls = ref<WallDto[]>([]);
+  const lights = ref<LightDto[]>([]);
+  /** Andar que está na tela (RN-074). */
+  const floorId = ref<number | null>(null);
+  /** O jogador escolheu o andar à mão; não seguir mais o próprio token. */
+  let floorPinned = false;
+  /** Mestre: token cuja visão está simulando ("ver como"). */
+  const viewAsTokenId = ref<number | null>(null);
+  const selectedWallId = ref<number | null>(null);
+  const selectedLightId = ref<number | null>(null);
+  /** Tipo de parede que a ferramenta de parede desenha. */
+  const wallPreset = ref<WallPreset>('wall');
   const messages = ref<ChatMessageDto[]>([]);
   const selectedTokenId = ref<number | null>(null);
   const historyExhausted = ref(false);
@@ -77,6 +98,7 @@ export const useTableStore = defineStore('table', () => {
   // Ouvintes de efêmeros (o renderer do mapa se inscreve).
   const pingListeners = new Set<(p: PingEvent) => void>();
   const rulerListeners = new Set<(r: RulerEvent) => void>();
+  const explorationListeners = new Set<(sceneId: number) => void>();
 
   const isGm = computed(() => me.value?.role === 'gm');
   const viewer = computed(() => me.value ?? { userId: 0, role: 'observer' as const });
@@ -85,6 +107,41 @@ export const useTableStore = defineStore('table', () => {
     () => tokens.value.find((t) => t.id === selectedTokenId.value) ?? null,
   );
   const actorsById = computed(() => new Map(actors.value.map((a) => [a.id, a])));
+  const floor = computed<FloorDto | null>(
+    () => scene.value?.floors.find((f) => f.id === floorId.value) ?? scene.value?.floors[0] ?? null,
+  );
+  const floorTokens = computed(() => tokens.value.filter((t) => t.floorId === floor.value?.id));
+  const floorWalls = computed(() => walls.value.filter((w) => w.floorId === floor.value?.id));
+  const floorLights = computed(() => lights.value.filter((l) => l.floorId === floor.value?.id));
+  const selectedWall = computed(
+    () => walls.value.find((w) => w.id === selectedWallId.value) ?? null,
+  );
+  const selectedLight = computed(
+    () => lights.value.find((l) => l.id === selectedLightId.value) ?? null,
+  );
+  /** Tokens que eu controlo (sempre os vejo). */
+  const myTokens = computed(() =>
+    tokens.value.filter(
+      (t) =>
+        !isGm.value &&
+        t.layer !== 'gm' &&
+        (t.controlledBy.includes(viewer.value.userId) || actorLevelOf(t.actorId) === 'owner'),
+    ),
+  );
+  /**
+   * Fontes de visão desenhadas: as minhas (observador: as do grupo); o mestre
+   * vê tudo, ou a visão de um token se estiver em "ver como".
+   */
+  const visionSourceTokens = computed(() => {
+    if (isGm.value) {
+      const t = tokens.value.find((x) => x.id === viewAsTokenId.value);
+      return t ? [t] : null;
+    }
+    if (me.value?.role === 'observer') {
+      return tokens.value.filter((t) => t.party && t.vision.enabled && t.layer !== 'gm');
+    }
+    return tokens.value.filter((t) => isVisionSource(t, viewer.value, actorLevelOf(t.actorId)));
+  });
   const viewingInactive = computed(
     () => isGm.value && !!scene.value && scene.value.id !== campaign.value?.activeSceneId,
   );
@@ -109,6 +166,55 @@ export const useTableStore = defineStore('table', () => {
     const i = tokens.value.findIndex((t) => t.id === token.id);
     if (i === -1) tokens.value.push(token);
     else if (tokens.value[i]!.version <= token.version) tokens.value[i] = token;
+    followMyFloor();
+  }
+
+  function upsertById<T extends { id: number; version: number }>(list: T[], items: T[]): T[] {
+    const next = [...list];
+    for (const item of items) {
+      const i = next.findIndex((x) => x.id === item.id);
+      if (i === -1) next.push(item);
+      else if (next[i]!.version <= item.version) next[i] = item;
+    }
+    return next;
+  }
+
+  /**
+   * Jogador segue o andar do token selecionado, ou do primeiro que controla,
+   * a menos que tenha escolhido um andar à mão.
+   */
+  function followMyFloor(): void {
+    const sc = scene.value;
+    if (!sc || isGm.value) return;
+    const mine = myTokens.value;
+    const selected = mine.find((t) => t.id === selectedTokenId.value);
+    const target = selected ?? (floorPinned ? undefined : mine[0]);
+    if (target && (selected || !mine.some((t) => t.floorId === floorId.value))) {
+      floorId.value = target.floorId;
+    }
+    if (!sc.floors.some((f) => f.id === floorId.value)) floorId.value = sc.floors[0]?.id ?? null;
+  }
+
+  function setFloor(id: number): void {
+    floorId.value = id;
+    floorPinned = !isGm.value;
+    selectedWallId.value = null;
+    selectedLightId.value = null;
+  }
+
+  /** Lista autoritativa do que vejo: descarta o resto e busca o que falta. */
+  async function applyVisible(sceneId: number, ids: number[]): Promise<void> {
+    if (scene.value?.id !== sceneId) return;
+    const keep = new Set(ids);
+    tokens.value = tokens.value.filter((t) => keep.has(t.id));
+    if (selectedTokenId.value !== null && !keep.has(selectedTokenId.value)) {
+      selectedTokenId.value = null;
+    }
+    const have = new Set(tokens.value.map((t) => t.id));
+    const missing = ids.filter((id) => !have.has(id));
+    if (missing.length === 0) return;
+    const fetched = await request<TokenDto[]>('token:fetch', { sceneId, ids: missing });
+    fetched.forEach(upsertToken);
   }
 
   function removeToken(tokenId: number): void {
@@ -144,8 +250,19 @@ export const useTableStore = defineStore('table', () => {
       return;
     }
     const state = await request<SceneStateDto>('scene:get', { sceneId });
+    const sameScene = scene.value?.id === state.scene.id;
     scene.value = state.scene;
     tokens.value = state.tokens;
+    walls.value = state.walls;
+    lights.value = state.lights;
+    selectedWallId.value = null;
+    selectedLightId.value = null;
+    if (!sameScene) {
+      floorPinned = false;
+      viewAsTokenId.value = null;
+      floorId.value = state.scene.floors[0]?.id ?? null;
+    }
+    followMyFloor();
   }
 
   async function join(campaignId: number): Promise<void> {
@@ -211,7 +328,14 @@ export const useTableStore = defineStore('table', () => {
       if (!isGm.value || !scene.value) void loadScene(sceneId);
     });
     s.on('scene:updated', (p) => {
-      if (p.scene.id === scene.value?.id) scene.value = p.scene;
+      if (p.scene.id !== scene.value?.id) return;
+      scene.value = p.scene;
+      // Um andar apagado leva junto o que estava nele.
+      const floors = new Set(p.scene.floors.map((f) => f.id));
+      tokens.value = tokens.value.filter((t) => floors.has(t.floorId));
+      walls.value = walls.value.filter((w) => floors.has(w.floorId));
+      lights.value = lights.value.filter((l) => floors.has(l.floorId));
+      followMyFloor();
     });
     s.on('scene:deleted', ({ sceneId }) => {
       scenes.value = scenes.value.filter((x) => x.id !== sceneId);
@@ -228,6 +352,32 @@ export const useTableStore = defineStore('table', () => {
     s.on('token:deleted', (p) => {
       if (p.sceneId === scene.value?.id) removeToken(p.tokenId);
     });
+    s.on('tokens:visible', (p) => {
+      void applyVisible(p.sceneId, p.ids).catch(() => undefined);
+    });
+    s.on('wall:upserted', (p) => {
+      if (p.sceneId === scene.value?.id) walls.value = upsertById(walls.value, p.walls);
+    });
+    s.on('wall:deleted', (p) => {
+      if (p.sceneId !== scene.value?.id) return;
+      const gone = new Set(p.ids);
+      walls.value = walls.value.filter((w) => !gone.has(w.id));
+      if (selectedWallId.value !== null && gone.has(selectedWallId.value)) {
+        selectedWallId.value = null;
+      }
+    });
+    s.on('light:upserted', (p) => {
+      if (p.sceneId === scene.value?.id) lights.value = upsertById(lights.value, p.lights);
+    });
+    s.on('light:deleted', (p) => {
+      if (p.sceneId !== scene.value?.id) return;
+      const gone = new Set(p.ids);
+      lights.value = lights.value.filter((l) => !gone.has(l.id));
+      if (selectedLightId.value !== null && gone.has(selectedLightId.value)) {
+        selectedLightId.value = null;
+      }
+    });
+    s.on('exploration:reset', (p) => explorationListeners.forEach((fn) => fn(p.sceneId)));
     s.on('chat:message', (p) => addMessage(p.message));
     s.on('actor:upserted', (p) => upsertActor(p.actor));
     s.on('actor:removed', (p) => removeActor(p.actorId));
@@ -254,6 +404,10 @@ export const useTableStore = defineStore('table', () => {
     me.value = null;
     scene.value = null;
     tokens.value = [];
+    walls.value = [];
+    lights.value = [];
+    floorId.value = null;
+    viewAsTokenId.value = null;
     messages.value = [];
     scenes.value = [];
     members.value = [];
@@ -404,10 +558,33 @@ export const useTableStore = defineStore('table', () => {
   }
 
   /** Atualização otimista: aplica já, corrige se o servidor recusar (RNF-005). */
+  /** RN-076: por que este movimento não pode ser feito (o servidor confere de novo). */
+  function moveProblem(token: TokenDto, x: number, y: number): string | null {
+    if (isGm.value || !scene.value) return null;
+    if (scene.value.movement === 'locked') return i18n.global.t('game.vision.movementLocked');
+    const a = toSightToken(scene.value, token);
+    const half = { x: a.width / 2, y: a.height / 2 };
+    const hit = firstBlockingHit(
+      { x: a.x + half.x, y: a.y + half.y },
+      { x: x + half.x, y: y + half.y },
+      walls.value.filter((w) => w.floorId === token.floorId),
+    );
+    return hit ? i18n.global.t('game.vision.blocked') : null;
+  }
+
   async function updateToken(id: number, patch: UpdateTokenInput['patch']): Promise<void> {
     const i = tokens.value.findIndex((t) => t.id === id);
     const before = tokens.value[i];
     if (!before) return;
+    if (patch.x !== undefined || patch.y !== undefined) {
+      const problem = moveProblem(before, patch.x ?? before.x, patch.y ?? before.y);
+      if (problem) {
+        // Força o renderer a devolver o token para o lugar.
+        tokens.value[i] = { ...before };
+        flash(problem);
+        return;
+      }
+    }
     tokens.value[i] = { ...before, ...patch };
     try {
       upsertToken(await request<TokenDto>('token:update', { id, version: before.version, patch }));
@@ -418,7 +595,9 @@ export const useTableStore = defineStore('table', () => {
         flash('conflict');
       } else {
         const j = tokens.value.findIndex((t) => t.id === id);
-        if (j !== -1) tokens.value[j] = before;
+        const current =
+          err instanceof SocketError ? (err.current as TokenDto | undefined) : undefined;
+        if (j !== -1) tokens.value[j] = current ?? { ...before };
         flash(err instanceof Error ? err.message : String(err));
       }
     }
@@ -426,7 +605,11 @@ export const useTableStore = defineStore('table', () => {
 
   async function createToken(input: Omit<CreateTokenInput, 'sceneId'>): Promise<TokenDto | null> {
     if (!scene.value) return null;
-    const token = await request<TokenDto>('token:create', { ...input, sceneId: scene.value.id });
+    const token = await request<TokenDto>('token:create', {
+      floorId: floor.value?.id,
+      ...input,
+      sceneId: scene.value.id,
+    });
     upsertToken(token);
     selectedTokenId.value = token.id;
     return token;
@@ -493,6 +676,131 @@ export const useTableStore = defineStore('table', () => {
       scene.value.fog = res.fog;
       scene.value.version = res.version;
     }
+  }
+
+  // ---------- Andares, paredes, portas e luzes (M4) ----------
+
+  async function createFloor(name: string, mapAssetId: number | null = null): Promise<FloorDto> {
+    const created = await request<FloorDto>('floor:create', {
+      sceneId: scene.value!.id,
+      name,
+      mapAssetId,
+    });
+    setFloor(created.id);
+    return created;
+  }
+
+  async function updateFloor(
+    id: number,
+    patch: Partial<Pick<FloorDto, 'name' | 'mapAssetId' | 'sort'>>,
+  ): Promise<void> {
+    const f = scene.value?.floors.find((x) => x.id === id);
+    if (!f) return;
+    try {
+      await request<FloorDto>('floor:update', { id, version: f.version, patch });
+    } catch (err) {
+      if (err instanceof SocketError && err.code === 'conflict') flash('conflict');
+      else throw err;
+    }
+  }
+
+  async function deleteFloor(id: number): Promise<void> {
+    await request('floor:delete', { floorId: id });
+  }
+
+  async function createWalls(
+    segments: Pick<WallFields, 'x1' | 'y1' | 'x2' | 'y2'>[],
+    kind: Pick<WallFields, 'sight' | 'move' | 'door'>,
+  ): Promise<void> {
+    if (!scene.value || !floor.value || segments.length === 0) return;
+    for (let i = 0; i < segments.length; i += 200) {
+      const created = await request<WallDto[]>('wall:create', {
+        sceneId: scene.value.id,
+        floorId: floor.value.id,
+        walls: segments.slice(i, i + 200).map((s) => ({ ...s, ...kind })),
+      });
+      walls.value = upsertById(walls.value, created);
+    }
+  }
+
+  async function updateWall(id: number, patch: Partial<WallFields>): Promise<void> {
+    const w = walls.value.find((x) => x.id === id);
+    if (!w) return;
+    try {
+      const res = await request<WallDto>('wall:update', { id, version: w.version, patch });
+      walls.value = upsertById(walls.value, [res]);
+    } catch (err) {
+      if (err instanceof SocketError && err.code === 'conflict' && err.current) {
+        walls.value = upsertById(walls.value, [err.current as WallDto]);
+        flash('conflict');
+      } else throw err;
+    }
+  }
+
+  async function deleteWalls(ids: number[]): Promise<void> {
+    if (!scene.value || ids.length === 0) return;
+    await request('wall:delete', { sceneId: scene.value.id, ids });
+  }
+
+  async function clearFloorWalls(): Promise<void> {
+    if (!scene.value || !floor.value) return;
+    await request('wall:delete', { sceneId: scene.value.id, floorId: floor.value.id });
+  }
+
+  /** Clique numa porta: abre ou fecha (o mestre também destranca). */
+  async function toggleDoor(wall: WallDto): Promise<void> {
+    if (readOnly.value) return;
+    const state = wall.doorState === 'open' ? 'closed' : 'open';
+    try {
+      const res = await request<WallDto>('door:toggle', { wallId: wall.id, state });
+      walls.value = upsertById(walls.value, [res]);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function createLight(input: Omit<CreateLightInput, 'sceneId' | 'floorId'>): Promise<void> {
+    if (!scene.value || !floor.value) return;
+    const light = await request<LightDto>('light:create', {
+      ...input,
+      sceneId: scene.value.id,
+      floorId: floor.value.id,
+    });
+    lights.value = upsertById(lights.value, [light]);
+    selectedLightId.value = light.id;
+  }
+
+  async function updateLight(id: number, patch: Partial<Omit<LightDto, 'id'>>): Promise<void> {
+    const l = lights.value.find((x) => x.id === id);
+    if (!l) return;
+    lights.value = upsertById(lights.value, [{ ...l, ...patch }]);
+    try {
+      const res = await request<LightDto>('light:update', { id, version: l.version, patch });
+      lights.value = upsertById(lights.value, [res]);
+    } catch (err) {
+      if (err instanceof SocketError && err.code === 'conflict' && err.current) {
+        lights.value = upsertById(lights.value, [err.current as LightDto]);
+        flash('conflict');
+      } else {
+        lights.value = upsertById(lights.value, [l]);
+        throw err;
+      }
+    }
+  }
+
+  async function deleteLight(id: number): Promise<void> {
+    await request('light:delete', { lightId: id });
+    lights.value = lights.value.filter((l) => l.id !== id);
+    if (selectedLightId.value === id) selectedLightId.value = null;
+  }
+
+  async function resetExploration(): Promise<void> {
+    if (scene.value) await request('exploration:reset', { sceneId: scene.value.id });
+  }
+
+  function onExplorationReset(fn: (sceneId: number) => void): () => void {
+    explorationListeners.add(fn);
+    return () => explorationListeners.delete(fn);
   }
 
   async function sendChat(text: string, recipients: number[] = []): Promise<void> {
@@ -649,5 +957,34 @@ export const useTableStore = defineStore('table', () => {
     onPing,
     onRuler,
     flash,
+    walls,
+    lights,
+    floorId,
+    floor,
+    floorTokens,
+    floorWalls,
+    floorLights,
+    myTokens,
+    visionSourceTokens,
+    viewAsTokenId,
+    selectedWallId,
+    selectedLightId,
+    wallPreset,
+    selectedWall,
+    selectedLight,
+    setFloor,
+    createFloor,
+    updateFloor,
+    deleteFloor,
+    createWalls,
+    updateWall,
+    deleteWalls,
+    clearFloorWalls,
+    toggleDoor,
+    createLight,
+    updateLight,
+    deleteLight,
+    resetExploration,
+    onExplorationReset,
   };
 });

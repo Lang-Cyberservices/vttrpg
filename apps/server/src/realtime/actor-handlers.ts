@@ -51,6 +51,7 @@ import {
   campaignViewers,
   emitActorChange,
   emitSystemUpdated,
+  emitSceneVisibility,
   emitTokenChange,
   emitUnlinkedTokens,
 } from './emit.js';
@@ -209,6 +210,13 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
       // Posse muda o que cada um vê da ficha dos tokens não vinculados.
       if (ownership || input.patch.defaultOwnership) {
         await emitUnlinkedTokens(kit, s.campaign, actor.id, after);
+        // Posse também decide quem usa os tokens do ator como fonte de visão.
+        await emitSceneVisibility(
+          kit,
+          s.campaign,
+          s.campaign.activeSceneId,
+          (t) => t.actorId === actor.id,
+        );
       }
       return dto!;
     },

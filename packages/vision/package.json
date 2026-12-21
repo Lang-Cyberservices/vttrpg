@@ -1,0 +1,14 @@
+{
+  "name": "@vttrpg/vision",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "Visão e luz: triangulação com restrições (porte do PlanarAlly), polígonos de visibilidade, colisão e regras de quem vê o quê (RN-073).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

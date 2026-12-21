@@ -10,15 +10,21 @@ import {
 } from 'pixi.js';
 import {
   barValue,
+  type FloorDto,
   type FogOp,
   type FogState,
+  type LightDto,
   type SceneDto,
   type SheetValues,
   type TokenDto,
+  type WallDto,
 } from '@vttrpg/shared';
+import { VisionRenderer, type VisionState } from './VisionRenderer.js';
+import { wallMid, WallsRenderer } from './WallsRenderer.js';
 
-export type Tool = 'select' | 'ruler' | 'ping' | 'fogReveal' | 'fogHide';
+export type Tool = 'select' | 'ruler' | 'ping' | 'fogReveal' | 'fogHide' | 'wall' | 'light';
 type Point = { x: number; y: number };
+export type Segment = { x1: number; y1: number; x2: number; y2: number };
 
 export interface RendererCallbacks {
   canMove(token: TokenDto): boolean;
@@ -31,19 +37,31 @@ export interface RendererCallbacks {
   onPing(point: Point): void;
   onRuler(points: Point[] | null): void;
   onFogRect(op: FogOp): void;
+  /** Clique num ícone de porta (abrir/fechar). */
+  onDoorClick(wall: WallDto): void;
+  /** Mestre terminou uma polilinha com a ferramenta de parede. */
+  onWallsCreate(segments: Segment[]): void;
+  onWallSelect(wallId: number | null): void;
+  onLightCreate(point: Point): void;
+  onLightSelect(lightId: number | null): void;
+  onLightMove(lightId: number, x: number, y: number): void;
 }
 
 interface TokenView {
   dto: TokenDto;
   key: string;
   view: Container;
+  /** Nome e barras, que podem aparecer só ao passar o mouse (RN-075). */
+  label: Container | null;
+  bars: Container | null;
 }
 
 type Gesture =
   | { kind: 'pan'; start: Point; origin: Point }
   | { kind: 'drag'; view: TokenView; grab: Point; start: Point }
   | { kind: 'ruler'; from: Point; to: Point }
-  | { kind: 'fog'; from: Point; to: Point; t: FogOp['t'] };
+  | { kind: 'fog'; from: Point; to: Point; t: FogOp['t'] }
+  | { kind: 'light'; light: LightDto; grab: Point; moved: boolean };
 
 const FOG_COLOR = 0x0b0a10;
 const MAX_FOG_TEXTURE = 2048;
@@ -75,9 +93,20 @@ export class MapRenderer {
   private readonly gestureLabel = new Text({ text: '', style: { fill: '#ffffff', fontSize: 16 } });
   private readonly remoteRulers = new Map<number, { gfx: Graphics; label: Text }>();
   private readonly selection = new Graphics();
+  private readonly vision: VisionRenderer;
+  private readonly wallsView = new WallsRenderer();
 
   private scene: SceneDto | null = null;
+  private floor: FloorDto | null = null;
   private isGm = false;
+  private walls: readonly WallDto[] = [];
+  private lights: LightDto[] = [];
+  private selectedWallId: number | null = null;
+  private selectedLightId: number | null = null;
+  /** Pontos da polilinha em construção com a ferramenta de parede. */
+  private wallChain: Point[] = [];
+  private hoverId: number | null = null;
+  private dimmed = new Set<number>();
   private tokens = new Map<number, TokenView>();
   private selectedId: number | null = null;
   private tool: Tool = 'select';
@@ -91,18 +120,24 @@ export class MapRenderer {
     private readonly host: HTMLElement,
     private readonly cb: RendererCallbacks,
   ) {
+    this.vision = new VisionRenderer(app.renderer);
     app.stage.addChild(this.world);
     this.world.addChild(
       this.background,
       this.grid,
       this.layers.map,
+      // Escuridão abaixo dos tokens: o servidor já só manda os que se veem.
+      this.vision.container,
       this.layers.tokens,
       this.layers.gm,
       this.fogSprite,
+      this.wallsView.lines,
+      this.wallsView.icons,
       this.selection,
       this.overlay,
     );
     this.overlay.addChild(this.gestureGfx, this.gestureLabel);
+    app.ticker.add(() => this.vision.update());
     this.bindInput();
   }
 
@@ -122,6 +157,7 @@ export class MapRenderer {
   }
 
   destroy(): void {
+    this.vision.destroy();
     this.destroyed = true;
     this.fogTexture?.destroy(true);
     this.app.destroy(true, { children: true });
@@ -129,9 +165,11 @@ export class MapRenderer {
 
   // ---------- Estado vindo de fora ----------
 
-  setScene(scene: SceneDto | null, isGm: boolean): void {
+  setScene(scene: SceneDto | null, isGm: boolean, floor: FloorDto | null): void {
     const prev = this.scene;
+    const prevFloor = this.floor;
     this.scene = scene;
+    this.floor = floor;
     this.isGm = isGm;
     if (!scene) {
       this.world.visible = false;
@@ -147,12 +185,13 @@ export class MapRenderer {
 
     if (
       !prev ||
-      prev.mapUrl !== scene.mapUrl ||
+      prevFloor?.mapUrl !== floor?.mapUrl ||
       prev.width !== scene.width ||
       prev.height !== scene.height
     ) {
-      void this.loadMap(scene);
+      void this.loadMap(scene, floor?.mapUrl ?? null);
     }
+    if (prevFloor?.id !== floor?.id) this.wallChain = [];
     this.renderFog(scene.fog);
     if (
       !prev ||
@@ -175,7 +214,7 @@ export class MapRenderer {
       seen.add(dto.id);
       const existing = this.tokens.get(dto.id);
       if (!existing) {
-        const tv: TokenView = { dto, key: '', view: new Container() };
+        const tv: TokenView = { dto, key: '', view: new Container(), label: null, bars: null };
         this.tokens.set(dto.id, tv);
         this.rebuildToken(tv);
         continue;
@@ -196,13 +235,70 @@ export class MapRenderer {
   }
 
   setSelected(id: number | null): void {
+    const prev = this.selectedId;
     this.selectedId = id;
+    for (const tid of [prev, id]) {
+      const tv = tid !== null ? this.tokens.get(tid) : undefined;
+      if (tv) this.applyInfoVisibility(tv);
+    }
     this.drawSelection();
   }
 
   setTool(tool: Tool): void {
+    if (this.tool === 'wall' && tool !== 'wall') this.finishWall();
     this.tool = tool;
     this.app.canvas.style.cursor = tool === 'select' ? 'default' : 'crosshair';
+  }
+
+  /** Paredes e luzes do andar na tela, e o que está selecionado. */
+  setGeometry(
+    walls: readonly WallDto[],
+    lights: readonly LightDto[],
+    selectedWallId: number | null,
+    selectedLightId: number | null,
+  ): void {
+    this.walls = walls;
+    const dragging = this.gesture?.kind === 'light' ? this.gesture.light : null;
+    this.lights = lights.map((l) => (dragging && l.id === dragging.id ? dragging : l));
+    this.selectedWallId = selectedWallId;
+    this.selectedLightId = selectedLightId;
+    this.drawWalls();
+  }
+
+  /** Visão e luz (RN-073); null = sem visão dinâmica. */
+  setVision(state: VisionState | null): void {
+    this.vision.set(state);
+    this.drawWalls();
+  }
+
+  resetExploration(prefix: string): void {
+    this.vision.resetExploration(prefix);
+  }
+
+  /** Tokens desenhados apagados (o mestre em "ver como" vê o que o token não vê). */
+  setDimmed(ids: ReadonlySet<number>): void {
+    this.dimmed = new Set(ids);
+    for (const tv of this.tokens.values()) this.applyAlpha(tv);
+  }
+
+  /** Termina a polilinha da ferramenta de parede e cria os segmentos. */
+  finishWall(): boolean {
+    const chain = this.wallChain;
+    this.wallChain = [];
+    this.wallsView.drawPreview([], null, this.world.scale.x);
+    if (chain.length < 2) return false;
+    const segments: Segment[] = [];
+    for (let i = 1; i < chain.length; i++) {
+      const a = chain[i - 1]!;
+      const b = chain[i]!;
+      segments.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+    }
+    this.cb.onWallsCreate(segments);
+    return true;
+  }
+
+  get drawingWall(): boolean {
+    return this.wallChain.length > 0;
   }
 
   /** Centro da tela em coordenadas da cena (onde criar tokens novos). */
@@ -277,14 +373,27 @@ export class MapRenderer {
     this.grid.stroke({ width: 1, color: color(scene.gridColor), alpha: 0.35 });
   }
 
-  private async loadMap(scene: SceneDto): Promise<void> {
+  private drawWalls(): void {
+    if (!this.scene) return;
+    this.wallsView.set(
+      this.walls,
+      this.lights,
+      this.isGm,
+      this.scene.gridSize,
+      (w) => this.isGm || this.vision.inSight(wallMid(w)),
+      { wallId: this.selectedWallId, lightId: this.selectedLightId },
+      this.world.scale.x,
+    );
+  }
+
+  private async loadMap(scene: SceneDto, mapUrl: string | null): Promise<void> {
     const ticket = ++this.mapLoad;
     this.mapSprite?.destroy();
     this.mapSprite = null;
-    if (!scene.mapUrl) return;
+    if (!mapUrl) return;
     try {
       // URL sem extensão: força o parser de textura.
-      const texture = await Assets.load<Texture>({ src: scene.mapUrl, parser: 'texture' });
+      const texture = await Assets.load<Texture>({ src: mapUrl, parser: 'texture' });
       if (ticket !== this.mapLoad || this.destroyed || !texture) return;
       const sprite = new Sprite(texture);
       sprite.width = scene.width;
@@ -379,11 +488,16 @@ export class MapRenderer {
     });
     label.anchor.set(0.5, 0);
     label.position.set(w / 2, h + 2);
-    tv.view.addChild(label);
+    tv.label = dto.name ? label : null;
+    if (dto.name) tv.view.addChild(label);
+    else label.destroy();
 
     // Barras ligadas a recursos da ficha (RN-072/RN-075), na base do token.
     const bars = this.tokenBars(dto);
     const barH = Math.max(4, grid * 0.08);
+    const barBox = new Container();
+    tv.bars = barBox;
+    tv.view.addChild(barBox);
     bars.forEach((bar, i) => {
       if (!bar) return;
       const ratio = bar.max > 0 ? clamp(bar.value / bar.max, 0, 1) : 0;
@@ -394,13 +508,35 @@ export class MapRenderer {
       if (ratio > 0) {
         g.roundRect(4, y, (w - 8) * ratio, barH, barH / 2).fill(BAR_COLORS[i]!);
       }
-      tv.view.addChild(g);
+      barBox.addChild(g);
     });
 
-    tv.view.alpha = dto.layer === 'gm' ? 0.5 : 1;
+    this.applyAlpha(tv);
+    this.applyInfoVisibility(tv);
     tv.view.position.set(dto.x, dto.y);
     const parent = this.layers[dto.layer];
     if (tv.view.parent !== parent) parent.addChild(tv.view);
+  }
+
+  private applyAlpha(tv: TokenView): void {
+    const base = tv.dto.layer === 'gm' ? 0.5 : 1;
+    tv.view.alpha = this.dimmed.has(tv.dto.id) ? base * 0.3 : base;
+  }
+
+  private applyInfoVisibility(tv: TokenView): void {
+    const focused = tv.dto.id === this.hoverId || tv.dto.id === this.selectedId;
+    if (tv.label) tv.label.visible = tv.dto.displayName !== 'hover' || focused;
+    if (tv.bars) tv.bars.visible = tv.dto.displayBars !== 'hover' || focused;
+  }
+
+  private setHover(id: number | null): void {
+    if (id === this.hoverId) return;
+    const prev = this.hoverId;
+    this.hoverId = id;
+    for (const tid of [prev, id]) {
+      const tv = tid !== null ? this.tokens.get(tid) : undefined;
+      if (tv) this.applyInfoVisibility(tv);
+    }
   }
 
   private tokenBars(dto: TokenDto): ({ value: number; max: number } | null)[] {
@@ -411,7 +547,17 @@ export class MapRenderer {
   /** Muda quando algo que exige redesenhar o token muda (posição não entra). */
   private tokenKey(t: TokenDto): string {
     const bars = this.tokenBars(t).map((b) => (b ? `${b.value}/${b.max}` : '-'));
-    return [t.name, t.color, t.imageUrl, t.width, t.height, t.layer, ...bars].join('|');
+    return [
+      t.name,
+      t.color,
+      t.imageUrl,
+      t.width,
+      t.height,
+      t.layer,
+      t.displayName,
+      t.displayBars,
+      ...bars,
+    ].join('|');
   }
 
   private drawSelection(): void {
@@ -510,7 +656,16 @@ export class MapRenderer {
     canvas.addEventListener('pointermove', (e) => this.onPointerMove(e));
     canvas.addEventListener('pointerup', (e) => this.onPointerUp(e));
     canvas.addEventListener('pointercancel', () => this.cancelGesture());
+    canvas.addEventListener('pointerleave', () => {
+      this.setHover(null);
+      if (this.tool === 'wall')
+        this.wallsView.drawPreview(this.wallChain, null, this.world.scale.x);
+    });
     canvas.addEventListener('dblclick', (e) => {
+      if (this.tool === 'wall') {
+        this.finishWall();
+        return;
+      }
       if (!this.scene || this.tool !== 'select') return;
       const hit = this.hitToken(this.toWorld(this.screenPoint(e)));
       if (hit) this.cb.onTokenOpen(hit.dto);
@@ -526,6 +681,8 @@ export class MapRenderer {
     this.world.scale.set(scale);
     this.world.position.set(screen.x - before.x * scale, screen.y - before.y * scale);
     this.drawSelection();
+    this.drawWalls();
+    this.wallsView.drawPreview(this.wallChain, null, scale);
   }
 
   private onPointerDown(e: PointerEvent): void {
@@ -551,16 +708,62 @@ export class MapRenderer {
     }
     switch (this.tool) {
       case 'select': {
+        const door = this.wallsView.hitDoor(p);
+        if (door) {
+          this.cb.onDoorClick(door);
+          return;
+        }
         const hit = this.hitToken(p);
-        this.cb.onSelect(hit?.dto.id ?? null);
-        if (hit && this.cb.canMove(hit.dto)) {
+        if (hit) {
+          this.cb.onSelect(hit.dto.id);
+          this.selectGeometry(null, null);
+          if (this.cb.canMove(hit.dto)) {
+            this.gesture = {
+              kind: 'drag',
+              view: hit,
+              grab: { x: p.x - hit.view.x, y: p.y - hit.view.y },
+              start: { x: hit.view.x, y: hit.view.y },
+            };
+          } else this.gesture = panGesture();
+          break;
+        }
+        this.cb.onSelect(null);
+        const light = this.wallsView.hitLight(p);
+        if (light) {
+          this.selectGeometry(null, light.id);
           this.gesture = {
-            kind: 'drag',
-            view: hit,
-            grab: { x: p.x - hit.view.x, y: p.y - hit.view.y },
-            start: { x: hit.view.x, y: hit.view.y },
+            kind: 'light',
+            light,
+            grab: { x: p.x - light.x, y: p.y - light.y },
+            moved: false,
           };
-        } else this.gesture = panGesture();
+          break;
+        }
+        const wall = this.wallsView.hitWall(p, this.world.scale.x);
+        this.selectGeometry(wall?.id ?? null, null);
+        this.gesture = panGesture();
+        break;
+      }
+      case 'wall': {
+        const q = this.wallPoint(p, e.shiftKey);
+        const last = this.wallChain[this.wallChain.length - 1];
+        if (!last || last.x !== q.x || last.y !== q.y) this.wallChain.push(q);
+        this.wallsView.drawPreview(this.wallChain, null, this.world.scale.x);
+        break;
+      }
+      case 'light': {
+        const light = this.wallsView.hitLight(p);
+        if (light) {
+          this.selectGeometry(null, light.id);
+          this.gesture = {
+            kind: 'light',
+            light,
+            grab: { x: p.x - light.x, y: p.y - light.y },
+            moved: false,
+          };
+        } else {
+          this.cb.onLightCreate(e.shiftKey ? p : this.snap(p, true));
+        }
         break;
       }
       case 'ruler': {
@@ -584,10 +787,30 @@ export class MapRenderer {
 
   private onPointerMove(e: PointerEvent): void {
     const g = this.gesture;
-    if (!g) return;
     const screen = this.screenPoint(e);
     const p = this.toWorld(screen);
+    if (!g) {
+      if (!this.scene) return;
+      this.setHover(this.hitToken(p)?.dto.id ?? null);
+      if (this.tool === 'wall' && this.wallChain.length > 0) {
+        this.wallsView.drawPreview(
+          this.wallChain,
+          this.wallPoint(p, e.shiftKey),
+          this.world.scale.x,
+        );
+      }
+      return;
+    }
     switch (g.kind) {
+      case 'light': {
+        const raw = { x: p.x - g.grab.x, y: p.y - g.grab.y };
+        const pos = e.shiftKey ? raw : this.snap(raw, true);
+        g.light = { ...g.light, x: pos.x, y: pos.y };
+        g.moved = true;
+        this.lights = this.lights.map((l) => (l.id === g.light.id ? g.light : l));
+        this.drawWalls();
+        break;
+      }
       case 'pan':
         this.world.position.set(
           g.origin.x + screen.x - g.start.x,
@@ -629,6 +852,9 @@ export class MapRenderer {
     this.gesture = null;
     if (!g) return;
     switch (g.kind) {
+      case 'light':
+        if (g.moved) this.cb.onLightMove(g.light.id, g.light.x, g.light.y);
+        break;
       case 'drag': {
         const raw = { x: g.view.view.x, y: g.view.view.y };
         // Encaixa na grade pelo centro do token (Shift solta livre).
@@ -658,6 +884,21 @@ export class MapRenderer {
       case 'pan':
         break;
     }
+  }
+
+  private selectGeometry(wallId: number | null, lightId: number | null): void {
+    if (wallId !== this.selectedWallId) this.cb.onWallSelect(wallId);
+    if (lightId !== this.selectedLightId) this.cb.onLightSelect(lightId);
+  }
+
+  /** Ponto da ferramenta de parede: encaixa numa ponta existente ou num vértice da grade. */
+  private wallPoint(p: Point, free: boolean): Point {
+    if (free) return { x: Math.round(p.x), y: Math.round(p.y) };
+    const end = this.wallsView.nearestEndpoint(p, this.world.scale.x);
+    if (end) return end;
+    const g = this.scene?.gridSize ?? 70;
+    if (this.scene?.gridType === 'none') return { x: Math.round(p.x), y: Math.round(p.y) };
+    return { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g };
   }
 
   private cancelGesture(): void {

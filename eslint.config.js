@@ -40,5 +40,11 @@ export default typescriptEslint.config(
     files: ['**/test/**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
+  {
+    // Porte do PlanarAlly: mantido perto do original para acompanhar o upstream.
+    files: ['packages/vision/src/pa/**/*.ts'],
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+    rules: { 'no-useless-assignment': 'off', 'no-loss-of-precision': 'off' },
+  },
   eslintConfigPrettier,
 );

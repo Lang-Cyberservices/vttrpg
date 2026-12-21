@@ -120,4 +120,6 @@ Variáveis essenciais: `NODE_ENV=production`, `WEB_ORIGIN=https://mesa.exemplo.c
 
 ## Licença
 
-Ainda não definida (ver [`docs/spec-review.md` §7](docs/spec-review.md#7-licença-do-projeto)). Código de terceiros: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+[GNU Affero General Public License v3.0 ou posterior](LICENSE) (AGPL-3.0-or-later). Quem hospedar uma versão modificada como serviço precisa oferecer o código-fonte dela aos usuários.
+
+O motor de visão é portado do PlanarAlly (MIT) e deriva do CGAL (GPL-3.0-or-later); detalhes em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) e no [ADR 0002](docs/adr/0002-licenca-e-motor-de-visao.md).

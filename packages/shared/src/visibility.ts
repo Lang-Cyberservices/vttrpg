@@ -4,6 +4,7 @@
  */
 import type { CampaignRole, OwnershipLevel } from './roles.js';
 import type { MessageVisibility, TokenLayer } from './realtime.js';
+import type { TokenDisplay } from './geometry.js';
 
 export interface Viewer {
   userId: number;
@@ -61,4 +62,44 @@ export function canEditToken(
   if (token.layer === 'gm') return false;
   if (!token.controlledBy.includes(viewer.userId) && actorLevel !== 'owner') return false;
   return fields.every((f) => f === 'x' || f === 'y');
+}
+
+/** Controla o token: está em `controlledBy` ou é dono do ator. */
+export function controlsToken(
+  token: { controlledBy: number[] },
+  viewer: Viewer,
+  actorLevel: OwnershipLevel = 'none',
+): boolean {
+  return token.controlledBy.includes(viewer.userId) || actorLevel === 'owner';
+}
+
+/**
+ * O token serve de fonte de visão para este jogador? Precisa controlá-lo,
+ * ter visão ligada e estar fora da camada do mestre (RN-073).
+ */
+export function isVisionSource(
+  token: { layer: TokenLayer; controlledBy: number[]; vision: { enabled: boolean } },
+  viewer: Viewer,
+  actorLevel: OwnershipLevel = 'none',
+): boolean {
+  return token.layer !== 'gm' && token.vision.enabled && controlsToken(token, viewer, actorLevel);
+}
+
+/** O espectador vê o nome ou as barras do token com esta configuração (RN-075)? */
+export function tokenDisplayVisible(
+  mode: TokenDisplay,
+  token: { controlledBy: number[] },
+  viewer: Viewer,
+  actorLevel: OwnershipLevel = 'none',
+): boolean {
+  if (viewer.role === 'gm') return true;
+  switch (mode) {
+    case 'always':
+    case 'hover':
+      return true;
+    case 'owner':
+      return controlsToken(token, viewer, actorLevel);
+    case 'gm':
+      return false;
+  }
 }

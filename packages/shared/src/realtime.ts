@@ -11,6 +11,21 @@ import type { RollResult } from '@vttrpg/dice';
 import type { ActorDto } from './actors.js';
 import type { SystemStateDto } from './systems.js';
 import { FieldKeySchema, type SheetView } from './sheet.js';
+import {
+  SCENE_MOVEMENT,
+  SceneVisionSchema,
+  TOKEN_DISPLAYS,
+  TokenLightSchema,
+  TokenVisionSchema,
+  type FloorDto,
+  type LightDto,
+  type SceneMovement,
+  type SceneVision,
+  type TokenDisplay,
+  type TokenLight,
+  type TokenVision,
+  type WallDto,
+} from './geometry.js';
 
 const Id = z.number().int().positive();
 const Coord = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -45,8 +60,8 @@ export interface SceneSummaryDto {
 
 export interface SceneDto extends SceneSummaryDto {
   campaignId: number;
-  mapAssetId: number | null;
-  mapUrl: string | null;
+  /** Andares em ordem (RN-074); sempre há pelo menos um. Cada um tem o seu mapa. */
+  floors: FloorDto[];
   width: number;
   height: number;
   gridSize: number;
@@ -56,11 +71,14 @@ export interface SceneDto extends SceneSummaryDto {
   gridUnits: string;
   backgroundColor: string;
   fog: FogState;
+  vision: SceneVision;
+  movement: SceneMovement;
   version: number;
 }
 
 export const CreateSceneSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  /** Mapa do primeiro andar. */
   mapAssetId: Id.nullable().default(null),
   width: z.number().int().min(100).max(20_000).optional(),
   height: z.number().int().min(100).max(20_000).optional(),
@@ -71,7 +89,6 @@ export type CreateSceneInput = z.input<typeof CreateSceneSchema>;
 export const ScenePatchSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
-    mapAssetId: Id.nullable(),
     width: z.number().int().min(100).max(20_000),
     height: z.number().int().min(100).max(20_000),
     gridSize: z.number().int().min(10).max(500),
@@ -81,6 +98,8 @@ export const ScenePatchSchema = z
     gridUnits: z.string().trim().max(16),
     backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     sort: z.number().int().min(0).max(100_000),
+    vision: SceneVisionSchema,
+    movement: z.enum(SCENE_MOVEMENT),
   })
   .partial();
 
@@ -95,6 +114,8 @@ export const UpdateSceneSchema = z.object({
 export interface TokenDto {
   id: number;
   sceneId: number;
+  floorId: number;
+  /** Vazio quando quem recebe não pode ver o nome (`displayName`). */
   name: string;
   imageAssetId: number | null;
   imageUrl: string | null;
@@ -114,6 +135,15 @@ export interface TokenDto {
   /** Recursos da ficha mostrados como barras (RN-072/RN-075). */
   bar1: string | null;
   bar2: string | null;
+  /** Fonte de visão (RN-073), com visão no escuro em unidades da cena. */
+  vision: TokenVision;
+  /** Luz que o token carrega. */
+  light: TokenLight;
+  /** Quem vê nome e barras (RN-075). */
+  displayName: TokenDisplay;
+  displayBars: TokenDisplay;
+  /** Algum jogador controla o token (fonte de visão do grupo). */
+  party: boolean;
   /**
    * Ficha efetiva de um token não vinculado, já recortada para quem recebe.
    * Tokens vinculados usam a ficha do ator (`ActorDto.values`).
@@ -136,6 +166,11 @@ export const TokenFieldsSchema = z.object({
   actorLink: z.boolean(),
   bar1: FieldKeySchema.nullable(),
   bar2: FieldKeySchema.nullable(),
+  floorId: Id,
+  vision: TokenVisionSchema,
+  light: TokenLightSchema,
+  displayName: z.enum(TOKEN_DISPLAYS),
+  displayBars: z.enum(TOKEN_DISPLAYS),
 });
 
 export const CreateTokenSchema = TokenFieldsSchema.partial({
@@ -150,6 +185,11 @@ export const CreateTokenSchema = TokenFieldsSchema.partial({
   actorLink: true,
   bar1: true,
   bar2: true,
+  floorId: true,
+  vision: true,
+  light: true,
+  displayName: true,
+  displayBars: true,
 }).extend({ sceneId: Id });
 export type CreateTokenInput = z.input<typeof CreateTokenSchema>;
 
@@ -255,6 +295,8 @@ export interface JoinResultDto {
 export interface SceneStateDto {
   scene: SceneDto;
   tokens: TokenDto[];
+  walls: WallDto[];
+  lights: LightDto[];
 }
 
 // ---------- Acks ----------
@@ -278,6 +320,17 @@ export interface ServerToClientEvents {
   'token:created': (p: { token: TokenDto }) => void;
   'token:updated': (p: { token: TokenDto }) => void;
   'token:deleted': (p: { sceneId: number; tokenId: number }) => void;
+  /**
+   * Lista completa dos tokens que você vê na cena (visão ou névoa ligada).
+   * Descarte os que não estão nela e busque os que faltam com `token:fetch`.
+   */
+  'tokens:visible': (p: { sceneId: number; ids: number[] }) => void;
+  'wall:upserted': (p: { sceneId: number; walls: WallDto[] }) => void;
+  'wall:deleted': (p: { sceneId: number; ids: number[] }) => void;
+  'light:upserted': (p: { sceneId: number; lights: LightDto[] }) => void;
+  'light:deleted': (p: { sceneId: number; ids: number[] }) => void;
+  /** O mestre apagou a exploração da cena: esqueça as áreas já vistas. */
+  'exploration:reset': (p: { sceneId: number }) => void;
   'chat:message': (p: { message: ChatMessageDto }) => void;
   'actor:upserted': (p: { actor: ActorDto }) => void;
   /** O ator foi apagado ou você deixou de poder vê-lo. */

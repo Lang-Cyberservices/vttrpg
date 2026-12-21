@@ -5,16 +5,25 @@ import {
   MAX_FOG_OPS,
   UpdateSceneSchema,
   canSeeScene,
-  canSeeToken,
   type FogState,
+  type SceneDto,
   type SceneStateDto,
 } from '@vttrpg/shared';
 import { z } from 'zod';
-import { assets, campaigns, scenes, tokens } from '../db/schema.js';
+import { assets, campaigns, sceneFloors, scenes } from '../db/schema.js';
 import { AppError, badRequest, conflict, notFound } from '../http/errors.js';
-import { toSceneDto, toSceneSummary, type SceneRow } from '../services/dto.js';
-import { loadSheetContext, toTokenDto } from '../services/actors.js';
+import {
+  canSeeLight,
+  toLightDto,
+  toSceneDto,
+  toSceneSummary,
+  toWallDto,
+  type SceneRow,
+} from '../services/dto.js';
+import { toTokenDto } from '../services/actors.js';
 import type { CampaignRow } from '../services/membership.js';
+import { loadFloors, loadSceneSnapshot, visibleTokens } from '../services/vision.js';
+import { emitSceneVisibility } from './emit.js';
 import { handle, sceneAudience, type Kit } from './kit.js';
 import { rooms } from './types.js';
 import type { IoSocket } from './types.js';
@@ -29,7 +38,19 @@ export async function loadScene(kit: Kit, campaignId: number, sceneId: number): 
   return scene;
 }
 
-async function assertCampaignAsset(kit: Kit, campaignId: number, assetId: number | null) {
+/** DTO da cena com os andares. */
+export async function sceneDto(kit: Kit, scene: SceneRow): Promise<SceneDto> {
+  return toSceneDto(scene, await loadFloors(kit.ctx.db, scene.id));
+}
+
+/** Reenvia a cena (andares, configuração) para quem está nela. */
+export async function emitSceneUpdated(kit: Kit, campaign: CampaignRow, scene: SceneRow) {
+  const dto = await sceneDto(kit, scene);
+  kit.io.to(sceneAudience(campaign, scene.id)).emit('scene:updated', { scene: dto });
+  return dto;
+}
+
+export async function assertCampaignAsset(kit: Kit, campaignId: number, assetId: number | null) {
   if (assetId === null) return null;
   const asset = await kit.ctx.db.query.assets.findFirst({
     where: and(eq(assets.id, assetId), eq(assets.campaignId, campaignId)),
@@ -71,21 +92,12 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
       if (!canSeeScene(sceneId, s.campaign.activeSceneId, viewer)) {
         throw notFound('Cena não encontrada');
       }
-      const scene = await loadScene(kit, s.campaign.id, sceneId);
-      const rows = await ctx.db
-        .select()
-        .from(tokens)
-        .where(eq(tokens.sceneId, sceneId))
-        .orderBy(asc(tokens.id));
-      const visible = rows.filter((t) => canSeeToken(t, viewer));
-      const sc = await loadSheetContext(
-        ctx,
-        s.campaign,
-        visible.map((t) => t.actorId),
-      );
+      const snap = await loadSceneSnapshot(ctx, s.campaign, sceneId);
       const state: SceneStateDto = {
-        scene: toSceneDto(scene),
-        tokens: visible.map((t) => toTokenDto(t, sc, viewer)),
+        scene: toSceneDto(snap.scene, snap.floors),
+        tokens: visibleTokens(snap, viewer).map((t) => toTokenDto(t, snap.sc, viewer)),
+        walls: snap.walls.map((w) => toWallDto(w, viewer)),
+        lights: snap.lights.filter((l) => canSeeLight(l, viewer)).map(toLightDto),
       };
       return state;
     },
@@ -101,35 +113,42 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
       campaignId: s.campaign.id,
       name: input.name,
       sort: Number(maxSort) + 1,
-      mapAssetId: asset?.id ?? null,
       width: input.width ?? asset?.width ?? 2100,
       height: input.height ?? asset?.height ?? 1400,
       gridSize: input.gridSize,
+    });
+    await ctx.db.insert(sceneFloors).values({
+      sceneId: res.insertId,
+      name: 'Térreo',
+      sort: 0,
+      mapAssetId: asset?.id ?? null,
     });
     const scene = (await ctx.db.query.scenes.findFirst({ where: eq(scenes.id, res.insertId) }))!;
     await broadcastSceneList(kit, s.campaign.id);
     // A primeira cena vira a ativa automaticamente.
     if (s.campaign.activeSceneId === null) await setActiveScene(kit, s.campaign, scene.id);
-    return toSceneDto(scene);
+    return sceneDto(kit, scene);
   });
 
   handle(kit, socket, 'scene:update', UpdateSceneSchema, gmWrite, async (input, s) => {
     const before = await loadScene(kit, s.campaign.id, input.id);
-    if (input.patch.mapAssetId !== undefined) {
-      await assertCampaignAsset(kit, s.campaign.id, input.patch.mapAssetId);
-    }
     const [res] = await ctx.db
       .update(scenes)
       .set({ ...input.patch, version: sql`${scenes.version} + 1` })
       .where(and(eq(scenes.id, before.id), eq(scenes.version, input.version)));
     const scene = await loadScene(kit, s.campaign.id, input.id);
     if (res.affectedRows === 0) {
-      throw conflict('A cena foi alterada por outra pessoa', { current: toSceneDto(scene) });
+      throw conflict('A cena foi alterada por outra pessoa', {
+        current: await sceneDto(kit, scene),
+      });
     }
-    const dto = toSceneDto(scene);
-    io.to(sceneAudience(s.campaign, scene.id)).emit('scene:updated', { scene: dto });
+    const dto = await emitSceneUpdated(kit, s.campaign, scene);
     if (input.patch.name !== undefined || input.patch.sort !== undefined) {
       await broadcastSceneList(kit, s.campaign.id);
+    }
+    // Visão ligada/desligada, luz ambiente ou tamanho mudam o que cada um vê.
+    if (input.patch.vision !== undefined || input.patch.gridSize !== undefined) {
+      await emitSceneVisibility(kit, s.campaign, scene.id);
     }
     return dto;
   });
@@ -165,12 +184,15 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
 
   // ---------- Névoa manual (RN-073 no M1: o mestre revela/esconde áreas) ----------
 
-  const emitFog = (campaign: CampaignRow, scene: SceneRow) =>
+  const emitFog = async (campaign: CampaignRow, scene: SceneRow) => {
     io.to(sceneAudience(campaign, scene.id)).emit('fog:updated', {
       sceneId: scene.id,
       fog: scene.fog,
       version: scene.version,
     });
+    // M4: tokens sob a névoa não saem do servidor para jogadores.
+    await emitSceneVisibility(kit, campaign, scene.id);
+  };
 
   handle(
     kit,
@@ -200,7 +222,7 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
           .where(eq(scenes.id, sceneId));
         return { ...row, fog, version: row.version + 1 };
       });
-      emitFog(s.campaign, scene);
+      await emitFog(s.campaign, scene);
       return { fog: scene.fog, version: scene.version };
     },
   );
@@ -231,7 +253,7 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
         .set({ fog, version: sql`${scenes.version} + 1` })
         .where(eq(scenes.id, sceneId));
       const scene = { ...row, fog, version: row.version + 1 };
-      emitFog(s.campaign, scene);
+      await emitFog(s.campaign, scene);
       return { fog, version: scene.version };
     },
   );

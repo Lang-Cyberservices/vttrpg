@@ -23,7 +23,7 @@ import {
 import { compareVersions, isValidRange, isValidVersion, parseVersion } from './semver.js';
 
 /** Versão do núcleo contra a qual os sistemas declaram compatibilidade (RN-025). */
-export const CORE_VERSION = '0.3.0';
+export const CORE_VERSION = '0.4.0';
 
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
 const SemverSchema = z.string().refine(isValidVersion, 'Versão inválida (use x.y.z)');
@@ -121,6 +121,13 @@ export const ActorTypeDefSchema = z.object({
   defaultOwnership: z.enum(LEVELS).default('none'),
   /** Jogadores podem criar atores deste tipo? */
   playerCreatable: z.boolean().default(false),
+  /** Visão dos tokens novos deste tipo (RN-073); alcance de visão no escuro em unidades da cena. */
+  tokenVision: z
+    .object({
+      enabled: z.boolean(),
+      range: z.number().min(0).max(10_000).nullable().default(null),
+    })
+    .optional(),
 });
 export type ActorTypeDef = z.infer<typeof ActorTypeDefSchema>;
 
@@ -383,6 +390,7 @@ export interface ActorTypeView {
   defaultLink: boolean;
   defaultOwnership: OwnershipLevel;
   playerCreatable: boolean;
+  tokenVision: { enabled: boolean; range: number | null } | null;
 }
 
 export type SystemStatus = 'ok' | 'invalid' | 'incompatible' | 'missing-dependency';
@@ -454,6 +462,7 @@ export function resolveSystem(
       defaultLink: t.defaultLink,
       defaultOwnership: t.defaultOwnership,
       playerCreatable: t.playerCreatable,
+      tokenVision: t.tokenVision ?? null,
     };
   });
   return { actorTypes, settings, customFields };

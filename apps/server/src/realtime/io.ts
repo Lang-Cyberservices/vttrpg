@@ -15,7 +15,8 @@ import { registerSceneHandlers } from './scene-handlers.js';
 import { registerTokenHandlers } from './token-handlers.js';
 import { registerActionHandlers } from './action-handlers.js';
 import { registerActorHandlers } from './actor-handlers.js';
-import { emitSystemUpdated } from './emit.js';
+import { registerGeometryHandlers } from './geometry-handlers.js';
+import { emitSceneVisibility, emitSystemUpdated } from './emit.js';
 import { rooms, type IoServer } from './types.js';
 
 /**
@@ -76,6 +77,11 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
       io.to(rooms.campaign(campaignId)).emit('member:updated', {
         members: await presenceList(kit, campaignId),
       });
+      // O papel decide as fontes de visão (observador vê pelo grupo).
+      const campaign = await ctx.db.query.campaigns.findFirst({
+        where: eq(campaigns.id, campaignId),
+      });
+      if (campaign) await emitSceneVisibility(kit, campaign, campaign.activeSceneId);
     },
     async systemChanged(campaignId) {
       const campaign = await ctx.db.query.campaigns.findFirst({
@@ -96,6 +102,7 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
     registerCampaignHandlers(kit, socket);
     registerSceneHandlers(kit, socket);
     registerTokenHandlers(kit, socket);
+    registerGeometryHandlers(kit, socket);
     registerActorHandlers(kit, socket);
     registerActionHandlers(kit, socket);
     registerChatHandlers(kit, socket);

@@ -4,6 +4,11 @@ import {
   canSeeScene,
   canSeeToken,
   messageAccess,
+  isVisionSource,
+  tokenDisplayVisible,
+  toSightToken,
+  buildSight,
+  WorldCache,
   type Viewer,
 } from '../src/index.js';
 
@@ -68,5 +73,84 @@ describe('tokens e cenas', () => {
     expect(canEditToken(token, watcher, ['x'])).toBe(false);
     expect(canEditToken(token, gm, ['name', 'layer'])).toBe(true);
     expect(canEditToken({ ...token, layer: 'gm' }, alice, ['x'])).toBe(false);
+  });
+});
+
+describe('visão e exibição do token (M4)', () => {
+  const gm = { userId: 1, role: 'gm' as const };
+  const ana = { userId: 2, role: 'player' as const };
+  const bia = { userId: 3, role: 'player' as const };
+  const tk = {
+    layer: 'tokens' as const,
+    controlledBy: [2],
+    vision: { enabled: true },
+  };
+
+  it('fonte de visão: quem controla, com visão ligada, fora da camada do mestre', () => {
+    expect(isVisionSource(tk, ana)).toBe(true);
+    expect(isVisionSource(tk, bia)).toBe(false);
+    expect(isVisionSource(tk, bia, 'owner')).toBe(true);
+    expect(isVisionSource({ ...tk, vision: { enabled: false } }, ana)).toBe(false);
+    expect(isVisionSource({ ...tk, layer: 'gm' }, ana)).toBe(false);
+  });
+
+  it('nome e barras seguem a configuração', () => {
+    expect(tokenDisplayVisible('always', tk, bia)).toBe(true);
+    expect(tokenDisplayVisible('hover', tk, bia)).toBe(true);
+    expect(tokenDisplayVisible('owner', tk, bia)).toBe(false);
+    expect(tokenDisplayVisible('owner', tk, ana)).toBe(true);
+    expect(tokenDisplayVisible('gm', tk, ana)).toBe(false);
+    expect(tokenDisplayVisible('gm', tk, gm)).toBe(true);
+  });
+});
+
+describe('buildSight', () => {
+  const scene = {
+    id: 1,
+    gridSize: 100,
+    gridDistance: 1.5,
+    vision: { enabled: true, ambient: 'dark' as const, exploration: false },
+    fog: { enabled: false, ops: [] },
+  };
+  const token = {
+    id: 1,
+    x: 0,
+    y: 0,
+    width: 1,
+    height: 1,
+    floorId: 1,
+    layer: 'tokens' as const,
+    vision: { enabled: true, range: 3 },
+    light: { bright: 1.5, dim: 3, color: '#ffffff', alpha: 0.2 },
+  };
+
+  it('converte unidades da cena em pixels e junta as tochas às luzes', () => {
+    expect(toSightToken(scene, token)).toMatchObject({ width: 100, vision: { range: 200 } });
+    const sight = buildSight(
+      scene,
+      [],
+      [{ x: 0, y: 0, bright: 0, dim: 1.5, floorId: 1, enabled: false }],
+      [token],
+    );
+    expect(sight.lights).toEqual([{ x: 50, y: 50, bright: 100, dim: 200, floorId: 1 }]);
+    expect(sight.world(1)).toBe(sight.world(1));
+  });
+
+  it('reaproveita o mundo enquanto as paredes não mudam', () => {
+    const cache = new WorldCache();
+    const wall = {
+      x1: 0,
+      y1: 0,
+      x2: 10,
+      y2: 0,
+      sight: true,
+      move: true,
+      door: 'door' as const,
+      doorState: 'closed' as const,
+      floorId: 1,
+    };
+    const a = cache.world('1', 1, [wall]);
+    expect(cache.world('1', 1, [{ ...wall }])).toBe(a);
+    expect(cache.world('1', 1, [{ ...wall, doorState: 'open' }])).not.toBe(a);
   });
 });

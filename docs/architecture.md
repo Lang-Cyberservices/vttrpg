@@ -35,13 +35,14 @@ O núcleo **não conhece** nenhum sistema de RPG específico. Ele trabalha com s
 
 ## Pacotes
 
-| Pacote            | Conteúdo                                                                                                           | Roda em                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-| `@vttrpg/dice`    | Parser e roller de expressões (`4d6kh3+2`, `2d20kl1`, `3d6!`, `2d6r1`), com RNG criptográfico e limites anti-abuso | servidor (oficial) e cliente (prévia) |
-| `@vttrpg/formula` | Parser Pratt sem `eval`, funções em lista fechada, dependências e campos derivados com detecção de ciclo           | servidor e cliente                    |
-| `@vttrpg/shared`  | Schemas Zod do protocolo HTTP/WS, papéis e níveis de posse                                                         | servidor e cliente                    |
-| `@vttrpg/server`  | API, tempo real, persistência e migrações                                                                          | Node                                  |
-| `@vttrpg/web`     | Cliente Vue                                                                                                        | navegador                             |
+| Pacote            | Conteúdo                                                                                                                                                           | Roda em                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `@vttrpg/dice`    | Parser e roller de expressões (`4d6kh3+2`, `2d20kl1`, `3d6!`, `2d6r1`), com RNG criptográfico e limites anti-abuso                                                 | servidor (oficial) e cliente (prévia) |
+| `@vttrpg/formula` | Parser Pratt sem `eval`, funções em lista fechada, dependências e campos derivados com detecção de ciclo                                                           | servidor e cliente                    |
+| `@vttrpg/shared`  | Schemas Zod do protocolo HTTP/WS, papéis e níveis de posse                                                                                                         | servidor e cliente                    |
+| `@vttrpg/vision`  | Paredes, linha de visão, luz e colisão (CDT portado do PlanarAlly/CGAL; ver ADR 0002). O servidor decide o que cada um recebe; o cliente desenha com a mesma regra | servidor e cliente                    |
+| `@vttrpg/server`  | API, tempo real, persistência e migrações                                                                                                                          | Node                                  |
+| `@vttrpg/web`     | Cliente Vue                                                                                                                                                        | navegador                             |
 
 Os pacotes de `packages/*` exportam o código TypeScript direto (`"exports": "./src/index.ts"`), sem etapa de build própria:
 

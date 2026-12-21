@@ -10,6 +10,7 @@ import {
   hasOwnership,
   projectSheet,
   sheetPaths,
+  tokenDisplayVisible,
   type ActorDto,
   type ChangeDto,
   type ChangeLogEntryDto,
@@ -125,11 +126,26 @@ function tokenSheet(sc: SheetContext, row: TokenRow, viewer: Viewer): SheetView 
   return projectSheet(cfg, view, level, viewer.role === 'gm');
 }
 
+/** Algum jogador controla o token: está em `controlledBy` ou o ator tem dono. */
+export function isPartyToken(row: TokenRow, sc: SheetContext): boolean {
+  if (row.layer === 'gm') return false;
+  if (row.controlledBy.length > 0) return true;
+  const actor = row.actorId ? sc.actors.get(row.actorId) : undefined;
+  if (!actor) return false;
+  if (actor.defaultOwnership === 'owner') return true;
+  for (const level of sc.grants.get(actor.id)?.values() ?? []) if (level === 'owner') return true;
+  return false;
+}
+
 export function toTokenDto(row: TokenRow, sc: SheetContext, viewer: Viewer): TokenDto {
+  const level = actorLevel(sc, row.actorId, viewer);
+  const showName = tokenDisplayVisible(row.displayName, row, viewer, level);
+  const showBars = tokenDisplayVisible(row.displayBars, row, viewer, level);
   return {
     id: row.id,
     sceneId: row.sceneId,
-    name: row.name,
+    floorId: row.floorId,
+    name: showName ? row.name : '',
     imageAssetId: row.imageAssetId,
     imageUrl: row.imageAssetId ? assetUrl(row.imageAssetId) : null,
     x: row.x,
@@ -141,8 +157,13 @@ export function toTokenDto(row: TokenRow, sc: SheetContext, viewer: Viewer): Tok
     controlledBy: row.controlledBy,
     actorId: row.actorId,
     actorLink: row.actorLink,
-    bar1: row.bar1,
-    bar2: row.bar2,
+    bar1: showBars ? row.bar1 : null,
+    bar2: showBars ? row.bar2 : null,
+    vision: row.vision,
+    light: row.light ?? null,
+    displayName: row.displayName,
+    displayBars: row.displayBars,
+    party: isPartyToken(row, sc),
     sheet: tokenSheet(sc, row, viewer),
     version: row.version,
   };

@@ -76,7 +76,7 @@ A seção 23 trata da licença do PlanarAlly, mas não da licença do **código 
 - **MIT**: máxima adoção, mas permite que terceiros ofereçam o serviço fechado.
 - **AGPL-3.0**: quem hospedar uma versão modificada como serviço precisa publicar as mudanças, o que protege o serviço central.
 
-**Decisão pendente.** Arquivos portados do PlanarAlly mantêm o aviso MIT (`THIRD_PARTY_NOTICES.md`). Conteúdo de exemplo só sob licença aberta, como o SRD 5.1 (CC-BY-4.0). Tormenta20 ou outros conteúdos proprietários só com permissão: o _motor_ de regras de um sistema pode existir, mas não os textos e tabelas do livro.
+**Decidido (M4): AGPL-3.0-or-later.** O motor de visão portado do PlanarAlly deriva do CGAL (GPL-3.0-or-later), o que exige uma licença compatível com a GPL v3; ver [ADR 0002](adr/0002-licenca-e-motor-de-visao.md). Arquivos portados mantêm o aviso MIT do PlanarAlly e o crédito ao CGAL (`THIRD_PARTY_NOTICES.md`). Conteúdo de exemplo só sob licença aberta, como o SRD 5.1 (CC-BY-4.0). Tormenta20 ou outros conteúdos proprietários só com permissão: o _motor_ de regras de um sistema pode existir, mas não os textos e tabelas do livro.
 
 ## 8. Erros de digitação e itens truncados no PDF
 

@@ -8,7 +8,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M1 Mesa jogável                      | ✅ concluído | Jogar uma sessão com mapa, tokens, chat e dados                |
 | M2 Atores e fichas                   | ✅ concluído | Fase 1 da spec                                                 |
 | M3 Sistemas plugáveis                | ✅ concluído | Fase 2 da spec                                                 |
-| M4 Visão e luz                       |              | Portar o motor de visão do PlanarAlly                          |
+| M4 Visão e luz                       | ✅ concluído | Portar o motor de visão do PlanarAlly                          |
 | M5 Combate e inventário              |              | Fase 3 da spec                                                 |
 | M6 Compêndios, diário, import/export |              | Fases 4, 12 e 15 da spec                                       |
 | M7 Módulos e SDK                     |              | Fase 5 da spec                                                 |
@@ -65,7 +65,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 ### Pendências conhecidas (entram nos próximos marcos)
 
 - **Playwright e2e:** ainda não existe. Exige baixar o Chromium (`npx playwright install chromium`). Hoje os fluxos multiusuário são cobertos por testes de integração com sockets reais.
-- **Névoa só visual:** o jogador recebe os dados de tokens que estão sob a névoa; eles só não aparecem desenhados. A projeção por visão fica para o M4 (visão e luz).
+- ~~**Névoa só visual:**~~ resolvido no M4: com névoa ou visão ligada, o servidor só manda a cada jogador os tokens que ele vê.
 - **Produção:** as rotas da API ficam na raiz do servidor. Na frente dele vai um proxy reverso que serve `apps/web/dist`, encaminha `/api/*` (removendo o prefixo) e `/socket.io` para a API (exemplo no README). Um modo “um processo só” para self-host fica para o M6.
 - Recuperação de senha por e-mail (Mailpit já está de pé) e cota de upload por campanha.
 
@@ -130,12 +130,83 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Trocar o tipo de um ator mantém os valores, mas campos com o mesmo nome e sentido diferente entre sistemas não são convertidos.
 - Sistemas são lidos só na subida do servidor; instalar ou atualizar exige reiniciar.
 
-## M4 — Visão e luz
+## M4 — Visão e luz ✅
 
 - Paredes, portas, luzes, visão dinâmica e andares (RN-073, RN-074).
 - Porte do algoritmo de triangulação do PlanarAlly, com aviso MIT.
 - Visibilidade configurável de nome, barras e condições (RN-075).
 - Restrições de movimento (RN-076).
+
+### O que foi entregue
+
+- **Licença:** o projeto passa a ser **AGPL-3.0-or-later**. O motor portado do PlanarAlly deriva do CGAL `Triangulation_2` (GPL-3.0-or-later); ver [ADR 0002](adr/0002-licenca-e-motor-de-visao.md) e `THIRD_PARTY_NOTICES.md`.
+- **Pacote `@vttrpg/vision`:** TS puro, usado pelo servidor (o que cada um recebe) e pelo cliente (o que se desenha).
+  - `src/pa/`: triangulação de Delaunay com restrições e expansão triangular, portadas do PlanarAlly.
+  - `VisionWorld`: monta o CDT de um andar com as paredes que bloqueiam visão, de forma preguiçosa, e guarda os polígonos de visibilidade em cache.
+  - Regra de visibilidade (`sight.ts`):
+    - um ponto é visível se alguma fonte do espectador no mesmo andar tem linha de visão até ele e ele está iluminado (ambiente, luz da cena ou tocha) ou dentro da visão no escuro;
+    - com névoa manual, o ponto também precisa estar fora dela;
+    - um token é visível se um de 5 pontos de amostra for;
+    - os próprios tokens sempre são.
+  - Colisão de movimento (`firstBlockingHit`) e recorte de polígono por círculo (alcance de luz e de visão no escuro).
+- **Banco** (migrações `0004`/`0005`):
+  - tabelas `scene_floors`, `walls` e `lights`;
+  - a cena ganha `vision` (ligada, ambiente, exploração) e `movement` (livre ou travado);
+  - o token ganha `floor_id`, `vision`, `light`, `display_name` e `display_bars`;
+  - o mapa sai da cena e vai para o andar;
+  - cenas existentes ganham um andar "Térreo" com o mapa delas, e os tokens vão para ele.
+- **Projeção por espectador:** com visão ou névoa ligada, cada jogador só recebe o DTO dos tokens que vê.
+  - A cada mudança relevante chega `tokens:visible { sceneId, ids }` com a lista completa: tokens, paredes, portas, luzes, névoa, configuração da cena, posse de ator e papel.
+  - O cliente descarta o que saiu e busca o que falta com `token:fetch`.
+  - Não há estado por socket, e funciona com vários processos atrás do Redis.
+  - Observadores usam as fontes do grupo.
+- **Portas:**
+  - o mestre abre, fecha e tranca;
+  - o jogador abre e fecha uma porta não trancada se alguma fonte dele enxerga o meio dela;
+  - uma porta secreta fechada chega aos jogadores como parede comum.
+  - Presets de parede: parede, janela (só bloqueia movimento), cortina (só bloqueia visão), porta e porta secreta.
+- **Luzes:**
+  - luzes da cena com luz plena, penumbra, cor e intensidade;
+  - luz própria no token (tocha);
+  - luz desligada só chega ao mestre.
+  - Os raios ficam em unidades da cena, como a régua.
+- **Andares (RN-074):**
+  - até 10 por cena, cada um com o próprio mapa;
+  - tokens, paredes e luzes pertencem a um andar;
+  - a visão não atravessa andares;
+  - o jogador segue o andar do próprio token;
+  - o mestre troca pelo seletor da barra de ferramentas.
+- **Movimento (RN-076):**
+  - cena travada recusa movimento de jogadores (`movement_locked`);
+  - atravessar parede de movimento é recusado (`blocked`) com o estado atual, e o cliente checa antes e devolve o token;
+  - o mestre ignora as duas restrições.
+- **Nome e barras (RN-075):** `always`, `hover`, `owner` ou `gm` por token. O servidor esvazia o nome e as barras para quem não pode ver.
+- **Sistemas:** tipo de ator pode declarar `tokenVision`; os PJs do `simple` e do `srd5` nascem com visão. `CORE_VERSION = 0.4.0`.
+- **Web:**
+  - `VisionRenderer`:
+    - escuridão em texturas de baixa resolução com `erase`;
+    - luz colorida somada;
+    - memória de exploração salva no `localStorage` por usuário, cena e andar;
+    - o mestre vê a escuridão mais leve e tem **ver como** um token.
+  - `WallsRenderer`:
+    - ferramenta de parede (polilinha com encaixe na grade e nas pontas; duplo clique, Enter ou Esc termina);
+    - ferramenta de luz (clique cria, arraste move);
+    - ícones de porta clicáveis.
+  - Aba **Cenário** (mestre) com o tipo de parede, a parede ou luz selecionada e "apagar paredes do andar".
+  - Na aba Cenas: visão, ambiente, exploração, trava de movimento e lista de andares.
+  - No painel de tokens: andar, visão, luz própria e exibição de nome e barras.
+- **Testes:**
+  - 15 unitários do motor e 13 de integração (`vision.int.test.ts`);
+  - os de integração cobrem projeção, porta, porta trancada e secreta, escuro, luz, visão no escuro e tocha, névoa, andares, nome oculto, trava de movimento e troca de posse.
+
+### Pendências conhecidas
+
+- Escadas e passagens entre andares: hoje o mestre muda o andar do token à mão.
+- CDT incremental (o `iterative.ts` do PlanarAlly): hoje a triangulação do andar é refeita quando uma parede muda, com cache LRU.
+- Exploração salva só no navegador: trocar de máquina começa do zero. O "esquecer áreas exploradas" do mestre limpa a de quem está conectado.
+- Condições e auras visíveis no token (parte de RN-075) entram no M5, junto com as condições.
+- Arrastar as pontas de uma parede existente: hoje se apaga e redesenha.
+- Luz com gradiente suave: hoje são duas faixas (plena e penumbra).
 
 ## M5 — Combate e inventário (Fase 3 da spec)
 

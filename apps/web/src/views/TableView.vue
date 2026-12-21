@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { userColor } from '@vttrpg/shared';
+import {
+  buildSight,
+  toSightToken,
+  userColor,
+  WALL_PRESETS,
+  WorldCache,
+  type TokenDto,
+} from '@vttrpg/shared';
+import { visibleTokenIds } from '@vttrpg/vision';
 import ActorSheet from '../components/table/ActorSheet.vue';
 import ActorsPanel from '../components/table/ActorsPanel.vue';
 import ChatPanel from '../components/table/ChatPanel.vue';
+import MapPanel from '../components/table/MapPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
 import TokensPanel from '../components/table/TokensPanel.vue';
 import { MapRenderer, type Tool } from '../game/MapRenderer.js';
+import type { VisionState } from '../game/VisionRenderer.js';
 import { useTableStore } from '../stores/table.js';
 
 const props = defineProps<{ id: number }>();
@@ -17,7 +27,8 @@ const table = useTableStore();
 
 const host = ref<HTMLDivElement | null>(null);
 const tool = ref<Tool>('select');
-const tab = ref<'chat' | 'actors' | 'scenes' | 'tokens' | 'players'>('chat');
+type Tab = 'chat' | 'actors' | 'scenes' | 'map' | 'tokens' | 'players';
+const tab = ref<Tab>('chat');
 let renderer: MapRenderer | null = null;
 const cleanups: (() => void)[] = [];
 
@@ -33,13 +44,60 @@ const tools = computed(() => {
       { id: 'fogHide', icon: '☁', label: t('game.tools.fogHide') },
     );
   }
+  if (table.isGm && table.scene && !table.readOnly) {
+    list.push(
+      { id: 'wall', icon: '🧱', label: t('game.tools.wall') },
+      { id: 'light', icon: '💡', label: t('game.tools.light') },
+    );
+  }
   return list;
 });
 
 const tabs = computed(() =>
-  (['chat', 'actors', 'scenes', 'tokens', 'players'] as const).filter(
-    (x) => x !== 'scenes' || table.isGm,
+  (['chat', 'actors', 'scenes', 'map', 'tokens', 'players'] as const).filter(
+    (x) => (x !== 'scenes' && x !== 'map') || table.isGm,
   ),
+);
+
+// ---------- Visão (RN-073) ----------
+const explorePrefix = (sceneId: number) => `vtt:explored:${table.me?.userId ?? 0}:${sceneId}:`;
+
+const visionState = computed<VisionState | null>(() => {
+  const sc = table.scene;
+  const f = table.floor;
+  if (!sc || !f || !sc.vision.enabled) return null;
+  const sources = table.visionSourceTokens;
+  return {
+    scene: sc,
+    floorId: f.id,
+    walls: table.floorWalls,
+    lights: table.floorLights,
+    tokens: table.floorTokens,
+    sources: sources ? sources.filter((x) => x.floorId === f.id) : null,
+    isGm: table.isGm,
+    exploreKey: sc.vision.exploration && !table.isGm ? `${explorePrefix(sc.id)}${f.id}` : null,
+  };
+});
+
+const sightCache = new WorldCache(8);
+/** Mestre em "ver como": tokens que aquele token não enxerga ficam apagados. */
+const dimmedTokens = computed<Set<number>>(() => {
+  const sc = table.scene;
+  const viewAs = table.tokens.find((x) => x.id === table.viewAsTokenId);
+  if (!sc || !table.isGm || !viewAs || !sc.vision.enabled) return new Set();
+  const sight = buildSight(sc, table.walls, table.lights, table.tokens, sightCache);
+  const toSight = (x: TokenDto) => toSightToken(sc, x);
+  const seen = visibleTokenIds(
+    sight,
+    table.floorTokens.map(toSight),
+    [toSight(viewAs)],
+    new Set([viewAs.id]),
+  );
+  return new Set(table.floorTokens.filter((x) => !seen.has(x.id)).map((x) => x.id));
+});
+
+const viewAsName = computed(
+  () => table.tokens.find((x) => x.id === table.viewAsTokenId)?.name ?? null,
 );
 
 const noticeText = computed(() =>
@@ -57,12 +115,45 @@ onMounted(async () => {
     onPing: (p) => table.ping(p),
     onRuler: (points) => table.ruler(points),
     onFogRect: (op) => void table.applyFog(op).catch((e: Error) => table.flash(e.message)),
+    onDoorClick: (wall) => void table.toggleDoor(wall),
+    onWallsCreate: (segments) =>
+      void table
+        .createWalls(segments, WALL_PRESETS[table.wallPreset])
+        .catch((e: Error) => table.flash(e.message)),
+    onWallSelect: (id) => {
+      table.selectedWallId = id;
+      if (id !== null) tab.value = 'map';
+    },
+    onLightCreate: (p) => {
+      const cell = table.scene?.gridDistance ?? 1.5;
+      void table
+        .createLight({
+          x: p.x,
+          y: p.y,
+          bright: cell * 4,
+          dim: cell * 8,
+          color: '#ffd27f',
+          alpha: 0.25,
+          enabled: true,
+        })
+        .then(() => (tab.value = 'map'))
+        .catch((e: Error) => table.flash(e.message));
+    },
+    onLightSelect: (id) => {
+      table.selectedLightId = id;
+      if (id !== null) tab.value = 'map';
+    },
+    onLightMove: (id, x, y) =>
+      void table.updateLight(id, { x, y }).catch((e: Error) => table.flash(e.message)),
   });
-  renderer.setScene(table.scene, table.isGm);
-  renderer.setTokens(table.tokens);
+  renderer.setScene(table.scene, table.isGm, table.floor);
+  renderer.setTokens(table.floorTokens);
+  pushGeometry();
+  renderer.setVision(visionState.value);
   cleanups.push(
     table.onPing((p) => renderer?.showPing(p, p.color)),
     table.onRuler((r) => renderer?.showRemoteRuler(r.userId, r.points, userColor(r.userId))),
+    table.onExplorationReset((sceneId) => renderer?.resetExploration(explorePrefix(sceneId))),
   );
   window.addEventListener('keydown', onKey);
 });
@@ -76,20 +167,39 @@ onBeforeUnmount(() => {
 });
 
 watch(
-  () => [table.scene, table.isGm] as const,
-  ([scene, isGm]) => renderer?.setScene(scene, isGm),
+  () => [table.scene, table.isGm, table.floor] as const,
+  ([scene, isGm, floor]) => renderer?.setScene(scene, isGm, floor),
   { deep: true },
 );
 watch(
-  () => table.tokens,
+  () => table.floorTokens,
   (tokens) => renderer?.setTokens(tokens),
   { deep: true },
 );
 // Barras de tokens vinculados mudam quando a ficha do ator muda.
 watch(
   () => [table.actors, table.system] as const,
-  () => renderer?.setTokens(table.tokens),
+  () => renderer?.setTokens(table.floorTokens),
   { deep: true },
+);
+function pushGeometry(): void {
+  renderer?.setGeometry(
+    table.floorWalls,
+    table.floorLights,
+    table.selectedWallId,
+    table.selectedLightId,
+  );
+}
+watch(
+  () => [table.floorWalls, table.floorLights, table.selectedWallId, table.selectedLightId],
+  pushGeometry,
+  { deep: true },
+);
+watch(visionState, (state) => renderer?.setVision(state), { deep: true });
+watch(dimmedTokens, (ids) => renderer?.setDimmed(ids));
+watch(
+  () => table.scene?.id,
+  () => (table.viewAsTokenId = null),
 );
 watch(
   () => table.selectedTokenId,
@@ -105,19 +215,57 @@ watch(
     if (!enabled && (tool.value === 'fogReveal' || tool.value === 'fogHide')) tool.value = 'select';
   },
 );
+watch(
+  () => table.isGm,
+  (gm) => {
+    if (!gm && (tool.value === 'wall' || tool.value === 'light')) tool.value = 'select';
+  },
+);
 
 function onKey(e: KeyboardEvent): void {
   const target = e.target as HTMLElement | null;
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
   if (e.ctrlKey || e.metaKey) return;
   const key = e.key.toLowerCase();
+  const canDraw = table.isGm && !!table.scene && !table.readOnly;
   if (key === 'v') tool.value = 'select';
   else if (key === 'r') tool.value = 'ruler';
   else if (key === 'p') tool.value = 'ping';
-  else if (key === 'escape') table.selectedTokenId = null;
-  else if ((key === 'delete' || key === 'backspace') && table.isGm && table.selectedTokenId) {
-    if (confirm(t('common.confirmDelete'))) void table.deleteToken(table.selectedTokenId);
+  else if (key === 'w' && canDraw) tool.value = 'wall';
+  else if (key === 'l' && canDraw) tool.value = 'light';
+  else if (key === 'enter' && renderer?.drawingWall) renderer.finishWall();
+  else if (key === 'escape') {
+    if (renderer?.drawingWall) renderer.finishWall();
+    else {
+      table.selectedTokenId = null;
+      table.selectedWallId = null;
+      table.selectedLightId = null;
+    }
+  } else if ((key === 'delete' || key === 'backspace') && table.isGm) {
+    deleteSelection();
   }
+}
+
+function deleteSelection(): void {
+  if (table.selectedWallId !== null) {
+    const id = table.selectedWallId;
+    void table
+      .deleteWalls([id])
+      .then(() => (table.selectedWallId = null))
+      .catch((e: Error) => table.flash(e.message));
+  } else if (table.selectedLightId !== null) {
+    void table.deleteLight(table.selectedLightId).catch((e: Error) => table.flash(e.message));
+  } else if (table.selectedTokenId && confirm(t('common.confirmDelete'))) {
+    void table.deleteToken(table.selectedTokenId);
+  }
+}
+
+function pickTool(value: 'wall' | 'light'): void {
+  tool.value = value;
+}
+
+function onFloorPick(e: Event): void {
+  table.setFloor(Number((e.target as HTMLSelectElement).value));
 }
 
 function centerView(): void {
@@ -158,6 +306,16 @@ function viewCenter() {
         <button type="button" class="icon" :title="t('game.tools.center')" @click="centerView">
           ⌖
         </button>
+        <select
+          v-if="table.scene && table.scene.floors.length > 1"
+          class="floor-pick"
+          :value="table.floor?.id"
+          :title="t('game.floors.floor')"
+          :aria-label="t('game.floors.floor')"
+          @change="onFloorPick"
+        >
+          <option v-for="f in table.scene.floors" :key="f.id" :value="f.id">{{ f.name }}</option>
+        </select>
       </div>
 
       <div class="banners">
@@ -175,6 +333,12 @@ function viewCenter() {
         <p v-else-if="table.system?.upgradeRequired" class="banner warn">
           {{ t('game.system.upgradeRequired', table.system.upgradeRequired) }}
           {{ table.isGm ? t('game.system.upgradeHintGm') : '' }}
+        </p>
+        <p v-if="viewAsName" class="banner warn interactive">
+          {{ t('game.vision.viewingAs', { name: viewAsName }) }}
+          <button type="button" class="link" @click="table.viewAsTokenId = null">
+            {{ t('common.close') }}
+          </button>
         </p>
         <p v-if="noticeText" class="banner warn">{{ noticeText }}</p>
       </div>
@@ -214,6 +378,7 @@ function viewCenter() {
         <ChatPanel v-show="tab === 'chat'" />
         <ActorsPanel v-if="tab === 'actors'" :campaign-id="id" :view-center="viewCenter" />
         <ScenesPanel v-if="tab === 'scenes' && table.isGm" :campaign-id="id" />
+        <MapPanel v-if="tab === 'map' && table.isGm" @tool="pickTool" />
         <TokensPanel v-if="tab === 'tokens'" :campaign-id="id" :view-center="viewCenter" />
         <PeoplePanel v-if="tab === 'players'" />
       </div>
@@ -252,6 +417,25 @@ function viewCenter() {
   width: 2.25rem;
   height: 2.25rem;
   font-size: 1.05rem;
+}
+.floor-pick {
+  width: 2.25rem;
+  padding: 0.1rem;
+  font-size: 0.75rem;
+}
+.floor-pick:focus,
+.floor-pick:hover {
+  width: auto;
+}
+.banner.interactive {
+  pointer-events: auto;
+}
+.banner .link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 0 0 0 0.5rem;
+  cursor: pointer;
 }
 .icon-link {
   display: grid;
@@ -315,6 +499,11 @@ function viewCenter() {
 }
 .tabs button {
   flex: 1;
+  min-width: 0;
+  padding-inline: 0.2rem;
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: none;
   color: var(--muted);
   border-radius: 0;

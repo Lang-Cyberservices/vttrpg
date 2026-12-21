@@ -2,6 +2,7 @@
   "name": "@vttrpg/server",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Servidor autoritativo do VTT: API HTTP, tempo real e persistência.",
   "type": "module",
   "scripts": {
@@ -24,6 +25,7 @@
     "@vttrpg/dice": "*",
     "@vttrpg/formula": "*",
     "@vttrpg/shared": "*",
+    "@vttrpg/vision": "*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
     "image-size": "^2.4.0",

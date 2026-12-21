@@ -4,8 +4,8 @@
  * uma. Os papéis vêm do banco, não do estado do socket.
  */
 import { and, eq } from 'drizzle-orm';
-import { canSeeScene, canSeeToken, type Viewer } from '@vttrpg/shared';
-import { campaignMembers, tokens } from '../db/schema.js';
+import { canSeeScene, canSeeToken, sceneHidesTokens, type Viewer } from '@vttrpg/shared';
+import { campaignMembers, scenes, tokens } from '../db/schema.js';
 import {
   actorLevel,
   loadSheetContext,
@@ -13,10 +13,22 @@ import {
   toTokenDto,
   type SheetContext,
 } from '../services/actors.js';
-import type { TokenRow } from '../services/dto.js';
+import {
+  toLightDto,
+  toWallDto,
+  type LightRow,
+  type TokenRow,
+  type WallRow,
+} from '../services/dto.js';
 import type { CampaignRow } from '../services/membership.js';
 import { loadCampaignSystem, systemFor } from '../services/systems.js';
-import type { Kit } from './kit.js';
+import {
+  loadSceneSnapshot,
+  sightOf,
+  visibleTokens,
+  type SceneSnapshot,
+} from '../services/vision.js';
+import { sceneAudience, type Kit } from './kit.js';
 import { rooms } from './types.js';
 
 export interface ViewerSockets {
@@ -47,9 +59,19 @@ export async function campaignViewers(kit: Kit, campaignId: number): Promise<Vie
   }));
 }
 
+/** Quem está na cena: todos se ela é a ativa, só mestres se não. */
+function onScene(campaign: CampaignRow, sceneId: number, viewer: Viewer): boolean {
+  return canSeeScene(sceneId, campaign.activeSceneId, viewer);
+}
+
 /**
- * Distribui a mudança de um token respeitando cena ativa, camada do mestre e
- * a ficha recortada de tokens não vinculados.
+ * Distribui a mudança de um token respeitando cena ativa, camada do mestre,
+ * névoa, visão (RN-073) e a ficha recortada de tokens não vinculados.
+ *
+ * Com visão ou névoa ligadas, o DTO vai só para quem vê o token depois da
+ * mudança, e cada jogador recebe a lista completa do que vê (`tokens:visible`):
+ * o cliente descarta o resto e busca o que falta. Assim cada evento corrige o
+ * estado do cliente sozinho, sem guardar nada por socket.
  */
 export async function emitTokenChange(
   kit: Kit,
@@ -59,13 +81,43 @@ export async function emitTokenChange(
   after: TokenRow | null,
   sc?: SheetContext,
   viewers?: ViewerSockets[],
+  snap?: SceneSnapshot,
 ): Promise<void> {
-  const ctx = sc ?? (await loadSheetContext(kit.ctx, campaign, [before?.actorId, after?.actorId]));
-  for (const { viewer, socketIds } of viewers ?? (await campaignViewers(kit, campaign.id))) {
-    if (!canSeeScene(sceneId, campaign.activeSceneId, viewer)) continue;
+  const list = viewers ?? (await campaignViewers(kit, campaign.id));
+  const scene =
+    snap?.scene ?? (await kit.ctx.db.query.scenes.findFirst({ where: eq(scenes.id, sceneId) }));
+  if (!scene) return;
+  const hides = sceneHidesTokens(scene);
+  let snapshot = snap;
+  if (
+    hides &&
+    !snapshot &&
+    list.some((v) => v.viewer.role !== 'gm' && onScene(campaign, sceneId, v.viewer))
+  ) {
+    snapshot = await loadSceneSnapshot(kit.ctx, campaign, sceneId);
+  }
+  const ctx =
+    sc ??
+    snapshot?.sc ??
+    (await loadSheetContext(kit.ctx, campaign, [before?.actorId, after?.actorId]));
+  const sight = snapshot ? sightOf(snapshot) : undefined;
+
+  for (const { viewer, socketIds } of list) {
+    if (!onScene(campaign, sceneId, viewer)) continue;
+    const to = kit.io.to(socketIds);
+    if (hides && viewer.role !== 'gm' && snapshot) {
+      const visible = visibleTokens(snapshot, viewer, sight);
+      const ids = visible.map((t) => t.id);
+      if (after && ids.includes(after.id)) {
+        to.emit('token:updated', { token: toTokenDto(after, ctx, viewer) });
+      } else if (before) {
+        to.emit('token:deleted', { sceneId, tokenId: before.id });
+      }
+      to.emit('tokens:visible', { sceneId, ids });
+      continue;
+    }
     const visibleBefore = !!before && canSeeToken(before, viewer);
     const visibleAfter = !!after && canSeeToken(after, viewer);
-    const to = kit.io.to(socketIds);
     if (visibleAfter) {
       to.emit(visibleBefore ? 'token:updated' : 'token:created', {
         token: toTokenDto(after!, ctx, viewer),
@@ -74,6 +126,82 @@ export async function emitTokenChange(
       to.emit('token:deleted', { sceneId, tokenId: before!.id });
     }
   }
+}
+
+/**
+ * Algo mudou o que os jogadores enxergam na cena (paredes, portas, luzes,
+ * névoa, configuração de visão, posse): cada um recebe a lista do que vê agora.
+ * `resend` reenvia o DTO de tokens cujo conteúdo projetado também mudou.
+ */
+export async function emitSceneVisibility(
+  kit: Kit,
+  campaign: CampaignRow,
+  sceneId: number | null,
+  resend?: (t: TokenRow) => boolean,
+): Promise<void> {
+  if (sceneId === null) return;
+  const viewers = (await campaignViewers(kit, campaign.id)).filter(
+    (v) => onScene(campaign, sceneId, v.viewer) && (v.viewer.role !== 'gm' || resend),
+  );
+  if (viewers.length === 0) return;
+  const snap = await loadSceneSnapshot(kit.ctx, campaign, sceneId);
+  const sight = sightOf(snap);
+  for (const { viewer, socketIds } of viewers) {
+    const visible = visibleTokens(snap, viewer, sight);
+    const to = kit.io.to(socketIds);
+    if (resend) {
+      for (const t of visible) {
+        if (resend(t)) to.emit('token:updated', { token: toTokenDto(t, snap.sc, viewer) });
+      }
+    }
+    if (viewer.role !== 'gm') to.emit('tokens:visible', { sceneId, ids: visible.map((t) => t.id) });
+  }
+}
+
+/** Paredes novas ou alteradas, projetadas (porta secreta) para quem está na cena. */
+export function emitWalls(kit: Kit, campaign: CampaignRow, sceneId: number, rows: WallRow[]): void {
+  if (rows.length === 0) return;
+  const gm = rooms.gm(campaign.id);
+  kit.io.to(gm).emit('wall:upserted', {
+    sceneId,
+    walls: rows.map((w) => toWallDto(w, { userId: 0, role: 'gm' })),
+  });
+  if (campaign.activeSceneId !== sceneId) return;
+  kit.io
+    .to(rooms.campaign(campaign.id))
+    .except(gm)
+    .emit('wall:upserted', {
+      sceneId,
+      walls: rows.map((w) => toWallDto(w, { userId: 0, role: 'player' })),
+    });
+}
+
+export function emitWallsDeleted(kit: Kit, campaign: CampaignRow, sceneId: number, ids: number[]) {
+  if (ids.length === 0) return;
+  kit.io.to(sceneAudience(campaign, sceneId)).emit('wall:deleted', { sceneId, ids });
+}
+
+/** Luzes novas ou alteradas; luz desligada some para jogadores. */
+export function emitLights(
+  kit: Kit,
+  campaign: CampaignRow,
+  sceneId: number,
+  rows: LightRow[],
+): void {
+  if (rows.length === 0) return;
+  const gm = rooms.gm(campaign.id);
+  kit.io.to(gm).emit('light:upserted', { sceneId, lights: rows.map(toLightDto) });
+  if (campaign.activeSceneId !== sceneId) return;
+  const players = kit.io.to(rooms.campaign(campaign.id)).except(gm);
+  const on = rows.filter((l) => l.enabled);
+  const off = rows.filter((l) => !l.enabled);
+  if (on.length) players.emit('light:upserted', { sceneId, lights: on.map(toLightDto) });
+  if (off.length) players.emit('light:deleted', { sceneId, ids: off.map((l) => l.id) });
+}
+
+export function emitLightsDeleted(kit: Kit, campaign: CampaignRow, sceneId: number, ids: number[]) {
+  if (ids.length === 0) return;
+  kit.io.to(sceneAudience(campaign, sceneId)).emit('light:deleted', { sceneId, ids });
 }
 
 /**
@@ -111,7 +239,15 @@ export async function emitUnlinkedTokens(
     .where(and(eq(tokens.actorId, actorId), eq(tokens.actorLink, false)));
   if (rows.length === 0) return;
   const viewers = await campaignViewers(kit, campaign.id);
-  for (const row of rows) await emitTokenChange(kit, campaign, row.sceneId, row, row, sc, viewers);
+  const snaps = new Map<number, SceneSnapshot>();
+  for (const row of rows) {
+    let snap = snaps.get(row.sceneId);
+    if (!snap) {
+      snap = await loadSceneSnapshot(kit.ctx, campaign, row.sceneId);
+      snaps.set(row.sceneId, snap);
+    }
+    await emitTokenChange(kit, campaign, row.sceneId, row, row, sc, viewers, snap);
+  }
 }
 
 /**

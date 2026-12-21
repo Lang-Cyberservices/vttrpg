@@ -9,8 +9,8 @@
     "en": "Free-form sheet: the GM defines the fields for each campaign."
   },
   "author": "VTT RPG",
-  "version": "1.0.0",
-  "minPlatformVersion": "0.3.0",
+  "version": "1.1.0",
+  "minPlatformVersion": "0.4.0",
   "license": "MIT",
   "customizableFields": true,
   "fields": [
@@ -58,7 +58,8 @@
       },
       "defaultLink": true,
       "defaultOwnership": "limited",
-      "playerCreatable": true
+      "playerCreatable": true,
+      "tokenVision": { "enabled": true }
     },
     {
       "id": "npc",

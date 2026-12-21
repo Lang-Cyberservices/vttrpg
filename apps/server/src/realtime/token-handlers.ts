@@ -1,6 +1,7 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   CreateTokenSchema,
+  DEFAULT_TOKEN_VISION,
   UpdateTokenSchema,
   canEditToken,
   canSeeScene,
@@ -8,10 +9,13 @@ import {
   sheetPaths,
   type TokenDto,
 } from '@vttrpg/shared';
+import { firstBlockingHit } from '@vttrpg/vision';
 import { z } from 'zod';
-import { actors, assets, campaignMembers, tokens } from '../db/schema.js';
-import { badRequest, conflict, forbidden, notFound } from '../http/errors.js';
+import { actors, assets, campaignMembers, sceneFloors, tokens, walls } from '../db/schema.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../http/errors.js';
 import { actorLevel, loadSheetContext, toTokenDto, type SheetContext } from '../services/actors.js';
+import type { TokenRow } from '../services/dto.js';
+import { loadSceneSnapshot, visibleTokens } from '../services/vision.js';
 import { emitTokenChange } from './emit.js';
 import { handle, type Kit, type Session } from './kit.js';
 import { loadScene } from './scene-handlers.js';
@@ -86,6 +90,56 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
   const reload = async (id: number) =>
     (await ctx.db.query.tokens.findFirst({ where: eq(tokens.id, id) }))!;
 
+  /** Andar informado (precisa ser da cena) ou o primeiro da cena. */
+  async function resolveFloor(sceneId: number, floorId: number | undefined): Promise<number> {
+    const rows = await ctx.db
+      .select({ id: sceneFloors.id })
+      .from(sceneFloors)
+      .where(eq(sceneFloors.sceneId, sceneId))
+      .orderBy(asc(sceneFloors.sort), asc(sceneFloors.id));
+    if (floorId === undefined) return rows[0]!.id;
+    if (!rows.some((r) => r.id === floorId)) throw badRequest('Andar não pertence a esta cena');
+    return floorId;
+  }
+
+  /**
+   * RN-076: jogadores não andam com o movimento travado nem atravessam
+   * paredes. O caminho testado é o reto entre os centros, no andar do token.
+   */
+  async function assertCanWalk(
+    s: Session,
+    scene: { gridSize: number; movement: 'free' | 'locked' },
+    before: TokenRow,
+    to: { x: number; y: number },
+    sc: SheetContext,
+  ): Promise<void> {
+    if (s.role === 'gm') return;
+    const viewer = { userId: s.userId, role: s.role };
+    if (scene.movement === 'locked') {
+      throw new AppError(423, 'movement_locked', 'O mestre travou o movimento', {
+        current: toTokenDto(before, sc, viewer),
+      });
+    }
+    const half = {
+      x: (before.width * scene.gridSize) / 2,
+      y: (before.height * scene.gridSize) / 2,
+    };
+    const rows = await ctx.db
+      .select()
+      .from(walls)
+      .where(and(eq(walls.sceneId, before.sceneId), eq(walls.floorId, before.floorId)));
+    const hit = firstBlockingHit(
+      { x: before.x + half.x, y: before.y + half.y },
+      { x: to.x + half.x, y: to.y + half.y },
+      rows,
+    );
+    if (hit) {
+      throw new AppError(409, 'blocked', 'Uma parede bloqueia o caminho', {
+        current: toTokenDto(before, sc, viewer),
+      });
+    }
+  }
+
   // Mestre cria qualquer token. Jogador pode colocar na cena ativa um token de
   // ator do qual é dono (RN-037: o token é só a representação do ator).
   handle(
@@ -112,6 +166,12 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       const firstResource = actorType?.fields.find((f) => f.type === 'resource')?.key ?? null;
       const values = {
         sceneId: scene.id,
+        floorId: await resolveFloor(scene.id, input.floorId),
+        // O sistema diz quem nasce enxergando (PJs, em geral).
+        vision: (gm ? input.vision : undefined) ?? actorType?.tokenVision ?? DEFAULT_TOKEN_VISION,
+        light: gm ? (input.light ?? null) : null,
+        displayName: gm ? (input.displayName ?? 'always') : 'always',
+        displayBars: gm ? (input.displayBars ?? 'always') : 'always',
         name: input.name ?? actor?.name ?? '',
         imageAssetId: (gm ? input.imageAssetId : undefined) ?? actor?.imageAssetId ?? null,
         x: input.x,
@@ -161,7 +221,17 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       if (!canEditToken(before, viewer, fields, level)) {
         throw forbidden('Você não pode alterar este token');
       }
-      const { imageAssetId, controlledBy, actorId, bar1, bar2 } = input.patch;
+      const { imageAssetId, controlledBy, actorId, bar1, bar2, floorId } = input.patch;
+      if (floorId !== undefined) await resolveFloor(scene.id, floorId);
+      if (input.patch.x !== undefined || input.patch.y !== undefined) {
+        await assertCanWalk(
+          s,
+          scene,
+          before,
+          { x: input.patch.x ?? before.x, y: input.patch.y ?? before.y },
+          sc,
+        );
+      }
       await validateRefs(
         s,
         { imageAssetId, controlledBy, actorId, bars: [bar1, bar2] },
@@ -185,6 +255,26 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       }
       await emitTokenChange(kit, s.campaign, scene.id, before, after, afterSc);
       return toTokenDto(after, afterSc, viewer);
+    },
+  );
+
+  // Busca tokens que a lista de `tokens:visible` trouxe e o cliente ainda não tem.
+  handle(
+    kit,
+    socket,
+    'token:fetch',
+    z.object({ sceneId: Id, ids: z.array(Id).min(1).max(500) }),
+    { needsCampaign: true },
+    async ({ sceneId, ids }, s): Promise<TokenDto[]> => {
+      const viewer = { userId: s.userId, role: s.role };
+      if (!canSeeScene(sceneId, s.campaign.activeSceneId, viewer)) {
+        throw notFound('Cena não encontrada');
+      }
+      const snap = await loadSceneSnapshot(ctx, s.campaign, sceneId);
+      const wanted = new Set(ids);
+      return visibleTokens(snap, viewer)
+        .filter((t) => wanted.has(t.id))
+        .map((t) => toTokenDto(t, snap.sc, viewer));
     },
   );
 

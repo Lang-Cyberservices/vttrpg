@@ -2,6 +2,7 @@
   "name": "vttrpg",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Mesa virtual de RPG modular, independente de sistema e auto-hospedável.",
   "type": "module",
   "engines": {

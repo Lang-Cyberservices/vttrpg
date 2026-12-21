@@ -2,6 +2,7 @@
   "name": "@vttrpg/dice",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Motor de rolagem de dados independente de sistema (RN-050..056).",
   "type": "module",
   "exports": {

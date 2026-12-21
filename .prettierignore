@@ -4,3 +4,4 @@ node_modules/
 apps/server/drizzle/
 spec/
 package-lock.json
+packages/vision/src/pa/
