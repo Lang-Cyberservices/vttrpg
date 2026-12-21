@@ -13,6 +13,7 @@ import { visibleTokenIds } from '@vttrpg/vision';
 import ActorSheet from '../components/table/ActorSheet.vue';
 import ActorsPanel from '../components/table/ActorsPanel.vue';
 import ChatPanel from '../components/table/ChatPanel.vue';
+import CombatTracker from '../components/table/CombatTracker.vue';
 import MapPanel from '../components/table/MapPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
@@ -148,6 +149,7 @@ onMounted(async () => {
   });
   renderer.setScene(table.scene, table.isGm, table.floor);
   renderer.setTokens(table.floorTokens);
+  renderer.setActive(activeTokenId.value);
   pushGeometry();
   renderer.setVision(visionState.value);
   cleanups.push(
@@ -209,6 +211,13 @@ watch(
   },
 );
 watch(tool, (value) => renderer?.setTool(value));
+// Anel no token de quem está na vez (RN-061).
+const activeTokenId = computed(() => {
+  const c = table.combat;
+  if (!c?.started) return null;
+  return c.combatants.find((x) => x.id === c.activeCombatantId)?.tokenId ?? null;
+});
+watch(activeTokenId, (id) => renderer?.setActive(id));
 watch(
   () => table.scene?.fog.enabled,
   (enabled) => {
@@ -268,6 +277,11 @@ function onFloorPick(e: Event): void {
   table.setFloor(Number((e.target as HTMLSelectElement).value));
 }
 
+function addSelectedToCombat(): void {
+  if (table.selectedTokenId === null) return;
+  void table.addToCombat([table.selectedTokenId]).catch((e: Error) => table.flash(e.message));
+}
+
 function centerView(): void {
   renderer?.centerView();
 }
@@ -306,6 +320,17 @@ function viewCenter() {
         <button type="button" class="icon" :title="t('game.tools.center')" @click="centerView">
           ⌖
         </button>
+        <button
+          v-if="table.isGm && table.scene && !table.readOnly"
+          type="button"
+          class="icon"
+          :disabled="!table.selectedTokenId"
+          :title="t('game.combat.addSelected')"
+          :aria-label="t('game.combat.addSelected')"
+          @click="addSelectedToCombat"
+        >
+          ⚔
+        </button>
         <select
           v-if="table.scene && table.scene.floors.length > 1"
           class="floor-pick"
@@ -342,6 +367,8 @@ function viewCenter() {
         </p>
         <p v-if="noticeText" class="banner warn">{{ noticeText }}</p>
       </div>
+
+      <CombatTracker />
 
       <ActorSheet
         v-for="(x, i) in table.openSheets"

@@ -27,6 +27,7 @@ import {
   assets,
   campaignMembers,
   changeLog,
+  items,
   systemConfigs,
   tokens,
   users,
@@ -295,6 +296,23 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
             .values(
               [...grants].map(([userId, level]) => ({ actorId: res.insertId, userId, level })),
             );
+        }
+        // O inventário vai junto com os valores (RN-038).
+        const owned = input.include.values ? (sc.items.get(actor.id) ?? []) : [];
+        if (owned.length) {
+          await tx.insert(items).values(
+            owned.map((i) => ({
+              campaignId: i.campaignId,
+              actorId: res.insertId,
+              type: i.type,
+              name: i.name,
+              imageAssetId: i.imageAssetId,
+              data: i.data,
+              quantity: i.quantity,
+              slot: i.slot,
+              sort: i.sort,
+            })),
+          );
         }
         return res.insertId;
       });

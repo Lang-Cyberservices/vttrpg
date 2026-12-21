@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { FieldDef, SheetValue, SheetValues } from '@vttrpg/shared';
+import type { AppliedModifier, FieldDef, SheetValue, SheetValues } from '@vttrpg/shared';
 import { useLocalized } from '../../composables/localized.js';
 
 /**
@@ -21,6 +21,9 @@ const props = defineProps<{
   canRoll?: boolean;
   /** Rótulo em cima do valor (grupos com mais de uma coluna). */
   stacked?: boolean;
+  /** Valores antes de itens e efeitos, nos campos modificados. */
+  base?: Record<string, number>;
+  modifiers?: Record<string, AppliedModifier[]>;
 }>();
 const emit = defineEmits<{ change: [path: string, value: SheetValue | null]; roll: [] }>();
 const { t } = useI18n();
@@ -35,11 +38,28 @@ const error = computed(
 /** Formato "atributo": rótulo em cima, valor grande, secundário embaixo. */
 const stat = computed(() => !!props.sub);
 
+/** Campo modificado por item/efeito: edita-se o base; o final aparece ao lado. */
+const modded = (path: string) => !!props.base && Object.hasOwn(props.base, path);
+const editValue = (path: string) => (modded(path) ? props.base![path] : props.values[path]);
+const OPS: Record<AppliedModifier['op'], string> = {
+  add: '+',
+  set: '=',
+  atLeast: '≥',
+  atMost: '≤',
+};
+function modTitle(path: string): string {
+  const list = props.modifiers?.[path] ?? [];
+  const sources = list
+    .map((m) => `${m.source} ${m.op === 'add' && m.value < 0 ? '' : OPS[m.op]}${m.value}`)
+    .join('; ');
+  return t('game.sheet.modified', { base: props.base?.[path] ?? '—', sources });
+}
+
 function onNumber(path: string, ev: Event): void {
   const el = ev.target as HTMLInputElement;
   const n = el.valueAsNumber;
   if (Number.isFinite(n)) emit('change', path, n);
-  else el.value = String(props.values[path] ?? '');
+  else el.value = String(editValue(path) ?? '');
 }
 
 const signed = (v: SheetValue | undefined) =>
@@ -86,29 +106,37 @@ const signed = (v: SheetValue | undefined) =>
       <span class="muted">/</span>
       <input
         type="number"
-        :value="values[`${f.key}.max`]"
+        :value="editValue(`${f.key}.max`)"
         :disabled="!editable || !!f.maxFormula"
         :title="f.maxFormula ? t('game.sheet.derived', { formula: f.maxFormula }) : undefined"
         :aria-label="`${label} (${t('game.sheet.max')})`"
         @change="onNumber(`${f.key}.max`, $event)"
       />
+      <output v-if="modded(`${f.key}.max`)" class="modded" :title="modTitle(`${f.key}.max`)">
+        {{ values[`${f.key}.max`] }}
+      </output>
     </span>
     <output
       v-else-if="f.formula"
       :id="id"
       class="derived"
-      :title="t('game.sheet.derived', { formula: f.formula })"
+      :class="{ 'is-modded': modded(f.key) }"
+      :title="modded(f.key) ? modTitle(f.key) : t('game.sheet.derived', { formula: f.formula })"
     >
       {{ toggle ? signed(values[f.key]) : (values[f.key] ?? '—') }}
     </output>
-    <input
-      v-else-if="f.type === 'number'"
-      :id="id"
-      type="number"
-      :value="values[f.key]"
-      :disabled="!editable"
-      @change="onNumber(f.key, $event)"
-    />
+    <span v-else-if="f.type === 'number'" class="number">
+      <input
+        :id="id"
+        type="number"
+        :value="editValue(f.key)"
+        :disabled="!editable"
+        @change="onNumber(f.key, $event)"
+      />
+      <output v-if="modded(f.key)" class="modded" :title="modTitle(f.key)">
+        {{ values[f.key] }}
+      </output>
+    </span>
     <input
       v-else-if="f.type === 'boolean'"
       :id="id"
@@ -138,6 +166,29 @@ const signed = (v: SheetValue | undefined) =>
 </template>
 
 <style scoped>
+.number {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.number input {
+  flex: 1;
+  min-width: 0;
+}
+.modded {
+  flex: none;
+  padding: 0 0.35rem;
+  border-radius: 6px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  border: 1px solid var(--accent);
+  cursor: help;
+}
+.is-modded {
+  color: var(--accent);
+  cursor: help;
+}
 .field {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 9.5rem);

@@ -233,10 +233,24 @@ export async function emitUnlinkedTokens(
   actorId: number,
   sc: SheetContext,
 ): Promise<void> {
+  await emitActorTokens(kit, campaign, actorId, sc, false);
+}
+
+/**
+ * Reenvia os tokens de um ator: os não vinculados (ficha efetiva) e, com
+ * `linked`, também os vinculados (condições mostradas no token).
+ */
+export async function emitActorTokens(
+  kit: Kit,
+  campaign: CampaignRow,
+  actorId: number,
+  sc: SheetContext,
+  linked = true,
+): Promise<void> {
   const rows = await kit.ctx.db
     .select()
     .from(tokens)
-    .where(and(eq(tokens.actorId, actorId), eq(tokens.actorLink, false)));
+    .where(and(eq(tokens.actorId, actorId), linked ? undefined : eq(tokens.actorLink, false)));
   if (rows.length === 0) return;
   const viewers = await campaignViewers(kit, campaign.id);
   const snaps = new Map<number, SceneSnapshot>();

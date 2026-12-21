@@ -43,6 +43,13 @@
       "when": 1797862256805,
       "tag": "0005_m4_mapa_por_andar",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797871273675,
+      "tag": "0006_m5_combate",
+      "breakpoints": true
     }
   ]
 }

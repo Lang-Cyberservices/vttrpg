@@ -14,4 +14,8 @@ export {
   evaluateDerived,
   FORMULA_FUNCTIONS,
   type Resolver,
+  type ModifierOp,
+  type ModifierInput,
+  type AppliedModifier,
+  type DerivedResult,
 } from './evaluate.js';

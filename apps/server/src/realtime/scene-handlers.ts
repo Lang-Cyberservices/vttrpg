@@ -24,6 +24,7 @@ import { toTokenDto } from '../services/actors.js';
 import type { CampaignRow } from '../services/membership.js';
 import { loadFloors, loadSceneSnapshot, visibleTokens } from '../services/vision.js';
 import { emitSceneVisibility } from './emit.js';
+import { combatFor } from './combat-handlers.js';
 import { handle, sceneAudience, type Kit } from './kit.js';
 import { rooms } from './types.js';
 import type { IoSocket } from './types.js';
@@ -98,6 +99,7 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
         tokens: visibleTokens(snap, viewer).map((t) => toTokenDto(t, snap.sc, viewer)),
         walls: snap.walls.map((w) => toWallDto(w, viewer)),
         lights: snap.lights.filter((l) => canSeeLight(l, viewer)).map(toLightDto),
+        combat: await combatFor(kit, s.campaign, sceneId, viewer),
       };
       return state;
     },

@@ -17,6 +17,7 @@ import { actorLevel, loadSheetContext, toTokenDto, type SheetContext } from '../
 import type { TokenRow } from '../services/dto.js';
 import { loadSceneSnapshot, visibleTokens } from '../services/vision.js';
 import { emitTokenChange } from './emit.js';
+import { removeTokenFromCombat } from './combat-handlers.js';
 import { handle, type Kit, type Session } from './kit.js';
 import { loadScene } from './scene-handlers.js';
 import type { IoSocket } from './types.js';
@@ -286,6 +287,8 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
     { needsCampaign: true, write: true, gmOnly: true },
     async ({ tokenId }, s) => {
       const { row, scene, sc } = await loadToken(s, tokenId);
+      // Se era a vez dele, o turno passa ao próximo antes de o token sumir.
+      await removeTokenFromCombat(kit, s.campaign, tokenId);
       await ctx.db.delete(tokens).where(eq(tokens.id, tokenId));
       await emitTokenChange(kit, s.campaign, scene.id, row, null, sc);
       return { tokenId };

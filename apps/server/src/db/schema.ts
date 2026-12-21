@@ -30,6 +30,8 @@ import {
   type OwnershipLevel,
   type SheetValues,
   type CampaignSystemConfig,
+  EFFECT_UNITS,
+  type ModifierDef,
 } from '@vttrpg/shared';
 import type { RollResult } from '@vttrpg/dice';
 
@@ -381,6 +383,7 @@ export const tokens = mysqlTable(
     /** RN-075: quem vê nome e barras. */
     displayName: mysqlEnum('display_name', TOKEN_DISPLAYS).notNull().default('always'),
     displayBars: mysqlEnum('display_bars', TOKEN_DISPLAYS).notNull().default('always'),
+    displayEffects: mysqlEnum('display_effects', TOKEN_DISPLAYS).notNull().default('always'),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -414,4 +417,118 @@ export const chatMessages = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [index('chat_messages_campaign_idx').on(t.campaignId, t.id)],
+);
+
+/** Itens de um ator (RN-040..045). */
+export const items = mysqlTable(
+  'items',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    actorId: fk('actor_id')
+      .notNull()
+      .references(() => actors.id, { onDelete: 'cascade' }),
+    type: varchar('type', { length: 32 }).notNull(),
+    name: varchar('name', { length: 100 }).notNull(),
+    imageAssetId: fk('image_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    /** Campos do item (caminho -> valor). */
+    data: json('data')
+      .$type<SheetValues>()
+      .notNull()
+      .default(sql`(JSON_OBJECT())`),
+    quantity: int('quantity').notNull().default(1),
+    /** Espaço em que está equipado; null = guardado. */
+    slot: varchar('slot', { length: 32 }),
+    sort: int('sort').notNull().default(0),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('items_actor_idx').on(t.actorId, t.sort)],
+);
+
+/** Combate de uma cena (RN-060..063): no máximo um por cena. */
+export const combats = mysqlTable('combats', {
+  id: id(),
+  campaignId: fk('campaign_id')
+    .notNull()
+    .references(() => campaigns.id, { onDelete: 'cascade' }),
+  sceneId: fk('scene_id')
+    .notNull()
+    .unique()
+    .references(() => scenes.id, { onDelete: 'cascade' }),
+  started: boolean('started').notNull().default(false),
+  round: int('round').notNull().default(0),
+  activeCombatantId: fk('active_combatant_id'),
+  /** Posição mais avançada já alcançada: efeitos só contam ao passar dela. */
+  highRound: int('high_round').notNull().default(0),
+  highOrdinal: int('high_ordinal').notNull().default(-1),
+  version: version(),
+  createdAt: createdAt(),
+});
+
+export const combatants = mysqlTable(
+  'combatants',
+  {
+    id: id(),
+    combatId: fk('combat_id')
+      .notNull()
+      .references(() => combats.id, { onDelete: 'cascade' }),
+    tokenId: fk('token_id')
+      .notNull()
+      .references(() => tokens.id, { onDelete: 'cascade' }),
+    initiative: double('initiative'),
+    tiebreak: double('tiebreak'),
+    hidden: boolean('hidden').notNull().default(false),
+    defeated: boolean('defeated').notNull().default(false),
+    sort: int('sort').notNull().default(0),
+  },
+  (t) => [
+    index('combatants_combat_idx').on(t.combatId),
+    index('combatants_token_idx').on(t.tokenId),
+  ],
+);
+
+/** Efeitos e condições (RN-064/RN-065) num ator ou num token não vinculado. */
+export const effects = mysqlTable(
+  'effects',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    actorId: fk('actor_id')
+      .notNull()
+      .references(() => actors.id, { onDelete: 'cascade' }),
+    /** Token não vinculado que carrega o efeito; null = vale para o ator. */
+    tokenId: fk('token_id').references(() => tokens.id, { onDelete: 'cascade' }),
+    conditionId: varchar('condition_id', { length: 32 }),
+    name: varchar('name', { length: 60 }).notNull(),
+    icon: varchar('icon', { length: 16 }).notNull(),
+    /** Modificadores de efeitos livres (condições usam os do sistema). */
+    modifiers: json('modifiers')
+      .$type<ModifierDef[]>()
+      .notNull()
+      .default(sql`(JSON_ARRAY())`),
+    unit: mysqlEnum('unit', EFFECT_UNITS).notNull().default('unlimited'),
+    remaining: int('remaining'),
+    expiresAt: datetime('expires_at', { fsp: 3 }),
+    /** Combate em que foi aplicado (some quando ele acaba). */
+    combatId: fk('combat_id').references(() => combats.id, { onDelete: 'cascade' }),
+    /** Combatente em cujo início de turno as rodadas contam. */
+    anchorCombatantId: fk('anchor_combatant_id'),
+    /** Rodada e combatente ativo quando foi aplicado (o turno atual não conta). */
+    appliedRound: int('applied_round'),
+    appliedTurnId: fk('applied_turn_id'),
+    hidden: boolean('hidden').notNull().default(false),
+    version: version(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('effects_actor_idx').on(t.actorId),
+    index('effects_token_idx').on(t.tokenId),
+    index('effects_expires_idx').on(t.expiresAt),
+  ],
 );

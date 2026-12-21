@@ -59,6 +59,28 @@ async function submit(): Promise<void> {
   }
 }
 
+// Dano e cura a partir de uma rolagem (RN-066): aplicam no token selecionado.
+const target = computed(() => table.selectedToken);
+const canHurt = computed(() => !!target.value && table.canDamage(target.value, 'damage'));
+const canHeal = computed(() => !!target.value && table.canDamage(target.value, 'healing'));
+const anyApply = computed(
+  () => !table.readOnly && table.tokens.some((tk) => table.canDamage(tk, 'damage')),
+);
+
+async function apply(m: ChatMessageDto, kind: 'damage' | 'healing', half = false) {
+  const tk = target.value;
+  if (!m.roll) return;
+  if (!tk) {
+    table.flash(t('game.chat.selectToken'));
+    return;
+  }
+  try {
+    await table.applyDamage([tk.id], Math.max(0, m.roll.total), kind, half);
+  } catch (err) {
+    table.flash(err instanceof Error ? err.message : String(err));
+  }
+}
+
 function tagOf(m: ChatMessageDto): string | null {
   if (m.visibility === 'gm') return t('game.chat.privateTag');
   if (m.visibility === 'blind') return t('game.chat.blindTag');
@@ -100,6 +122,35 @@ function tagOf(m: ChatMessageDto): string | null {
             <span class="mono small breakdown">{{ m.roll.rendered }}</span>
             <span class="total">{{ m.roll.total }}</span>
           </div>
+          <div v-if="m.roll && anyApply" class="apply">
+            <button
+              type="button"
+              class="small"
+              :disabled="!canHurt"
+              :title="t('game.chat.applyHint', { n: m.roll.total })"
+              @click="apply(m, 'damage')"
+            >
+              {{ t('game.chat.damage') }}
+            </button>
+            <button
+              type="button"
+              class="small"
+              :disabled="!canHurt"
+              :title="t('game.chat.applyHint', { n: Math.floor(m.roll.total / 2) })"
+              @click="apply(m, 'damage', true)"
+            >
+              {{ t('game.chat.half') }}
+            </button>
+            <button
+              type="button"
+              class="small"
+              :disabled="!canHeal"
+              :title="t('game.chat.applyHint', { n: m.roll.total })"
+              @click="apply(m, 'healing')"
+            >
+              {{ t('game.chat.healing') }}
+            </button>
+          </div>
         </template>
         <p v-else class="text">{{ m.text }}</p>
       </article>
@@ -136,6 +187,15 @@ function tagOf(m: ChatMessageDto): string | null {
 </template>
 
 <style scoped>
+.apply {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+.apply button {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+}
 .chat {
   display: flex;
   flex-direction: column;

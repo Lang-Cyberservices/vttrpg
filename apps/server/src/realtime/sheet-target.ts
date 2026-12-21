@@ -8,7 +8,6 @@ import {
   canSeeField,
   canSeeScene,
   canSeeToken,
-  computeSheet,
   projectSheet,
   sheetPaths,
   type ActorDto,
@@ -24,6 +23,7 @@ import {
   actorLevel,
   loadSheetContext,
   logChanges,
+  sheetFor,
   toActorDto,
   toTokenDto,
   type ActorRow,
@@ -77,7 +77,7 @@ export function storedValues(t: SheetTarget): SheetValues {
 
 /** Ficha calculada e recortada para quem está agindo. */
 export function viewFor(t: SheetTarget, s: Session): SheetView {
-  return projectSheet(t.cfg, computeSheet(t.cfg, storedValues(t)), t.level, s.role === 'gm');
+  return projectSheet(t.cfg, sheetFor(t.sc, t.actor, t.token), t.level, s.role === 'gm');
 }
 
 /** Ninguém escreve num campo que não pode ver (ex.: anotações só do mestre). */

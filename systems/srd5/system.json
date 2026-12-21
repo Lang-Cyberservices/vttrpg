@@ -9,8 +9,8 @@
     "en": "Abilities, skills, saves, HP and hit dice from the SRD 5.1. Sample system with a sheet layout and actions."
   },
   "author": "VTT RPG (conteúdo: Wizards of the Coast, SRD 5.1)",
-  "version": "0.1.1",
-  "minPlatformVersion": "0.4.0",
+  "version": "0.1.2",
+  "minPlatformVersion": "0.5.0",
   "license": "CC-BY-4.0",
   "attribution": "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
   "url": "https://dnd.wizards.com/resources/systems-reference-document",
@@ -945,13 +945,57 @@
     {
       "group": "",
       "visibility": "observer",
-      "key": "quantidade",
+      "key": "bonus_ataque",
       "label": {
-        "pt-BR": "Quantidade",
-        "en": "Quantity"
+        "pt-BR": "Bônus de ataque",
+        "en": "Attack bonus"
       },
       "type": "number",
-      "default": 1
+      "default": 0
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "ca_base",
+      "label": {
+        "pt-BR": "CA base",
+        "en": "Base AC"
+      },
+      "type": "number",
+      "default": 11
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "des_max",
+      "label": {
+        "pt-BR": "Máx. de Destreza",
+        "en": "Max Dexterity"
+      },
+      "type": "number",
+      "default": 10
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "bonus_ca",
+      "label": {
+        "pt-BR": "Bônus de CA",
+        "en": "AC bonus"
+      },
+      "type": "number",
+      "default": 2
+    },
+    {
+      "group": "",
+      "visibility": "observer",
+      "key": "cura",
+      "label": {
+        "pt-BR": "Cura",
+        "en": "Healing"
+      },
+      "type": "text",
+      "default": "2d4+2"
     }
   ],
   "actorTypes": [
@@ -964,7 +1008,9 @@
       "defaultLink": true,
       "defaultOwnership": "limited",
       "playerCreatable": true,
-      "tokenVision": { "enabled": true },
+      "tokenVision": {
+        "enabled": true
+      },
       "fields": [
         "classe",
         "raca",
@@ -1306,7 +1352,9 @@
             ]
           }
         ]
-      }
+      },
+      "damage": "aplicar_dano_pc",
+      "healing": "aplicar_cura_pc"
     },
     {
       "id": "npc",
@@ -1434,17 +1482,82 @@
             ]
           }
         ]
-      }
+      },
+      "damage": "aplicar_dano_npc",
+      "healing": "aplicar_cura_npc"
     }
   ],
   "itemTypes": [
     {
       "id": "arma",
       "label": {
-        "pt-BR": "Arma",
-        "en": "Weapon"
+        "pt-BR": "Arma corpo a corpo",
+        "en": "Melee weapon"
       },
-      "fields": ["dano", "peso"]
+      "icon": "⚔️",
+      "fields": ["dano", "bonus_ataque", "peso"],
+      "actorTypes": ["pc"],
+      "slots": ["mao_principal", "mao_secundaria"],
+      "actions": ["arma_ataque", "arma_dano"]
+    },
+    {
+      "id": "arma_distancia",
+      "label": {
+        "pt-BR": "Arma à distância",
+        "en": "Ranged weapon"
+      },
+      "icon": "🏹",
+      "fields": ["dano", "bonus_ataque", "peso"],
+      "actorTypes": ["pc"],
+      "slots": ["mao_principal", "mao_secundaria"],
+      "actions": ["arma_dist_ataque", "arma_dist_dano"]
+    },
+    {
+      "id": "armadura",
+      "label": {
+        "pt-BR": "Armadura",
+        "en": "Armor"
+      },
+      "icon": "🥋",
+      "fields": ["ca_base", "des_max", "peso"],
+      "slots": ["armadura"],
+      "modifiers": [
+        {
+          "path": "ca",
+          "op": "set",
+          "value": "_item.ca_base + min(des_mod, _item.des_max)"
+        }
+      ]
+    },
+    {
+      "id": "escudo",
+      "label": {
+        "pt-BR": "Escudo",
+        "en": "Shield"
+      },
+      "icon": "🛡️",
+      "fields": ["bonus_ca", "peso"],
+      "slots": ["mao_secundaria"],
+      "modifiers": [
+        {
+          "path": "ca",
+          "op": "add",
+          "value": "_item.bonus_ca"
+        }
+      ]
+    },
+    {
+      "id": "pocao",
+      "label": {
+        "pt-BR": "Poção",
+        "en": "Potion"
+      },
+      "icon": "🧪",
+      "fields": ["cura", "peso"],
+      "actorTypes": ["pc"],
+      "stackable": true,
+      "deleteWhenEmpty": true,
+      "actions": ["pocao_beber"]
     },
     {
       "id": "equipamento",
@@ -1452,7 +1565,9 @@
         "pt-BR": "Equipamento",
         "en": "Gear"
       },
-      "fields": ["peso", "quantidade"]
+      "icon": "🎒",
+      "fields": ["peso"],
+      "stackable": true
     }
   ],
   "actions": [
@@ -1966,6 +2081,180 @@
           "formula": "1d20 + @ataque_npc"
         }
       ]
+    },
+    {
+      "id": "arma_ataque",
+      "label": {
+        "pt-BR": "Atacar",
+        "en": "Attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @for_mod + @prof + @_item.bonus_ataque",
+          "label": {
+            "pt-BR": "Ataque",
+            "en": "Attack"
+          }
+        }
+      ]
+    },
+    {
+      "id": "arma_dano",
+      "label": {
+        "pt-BR": "Dano",
+        "en": "Damage"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "@_item.dano + @for_mod",
+          "label": {
+            "pt-BR": "Dano",
+            "en": "Damage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "arma_dist_ataque",
+      "label": {
+        "pt-BR": "Atacar",
+        "en": "Attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @des_mod + @prof + @_item.bonus_ataque",
+          "label": {
+            "pt-BR": "Ataque",
+            "en": "Attack"
+          }
+        }
+      ]
+    },
+    {
+      "id": "arma_dist_dano",
+      "label": {
+        "pt-BR": "Dano",
+        "en": "Damage"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "@_item.dano + @des_mod",
+          "label": {
+            "pt-BR": "Dano",
+            "en": "Damage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pocao_beber",
+      "label": {
+        "pt-BR": "Beber",
+        "en": "Drink"
+      },
+      "steps": [
+        {
+          "type": "consume",
+          "amount": "1"
+        },
+        {
+          "type": "roll",
+          "formula": "@_item.cura",
+          "label": {
+            "pt-BR": "Cura",
+            "en": "Healing"
+          }
+        },
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "add",
+          "value": "max(0, _roll)",
+          "max": "pv.max"
+        },
+        {
+          "type": "message",
+          "text": {
+            "pt-BR": "{name} bebe {item} e fica com {pv.value}/{pv.max} PV.",
+            "en": "{name} drinks {item}: {pv.value}/{pv.max} HP."
+          }
+        }
+      ]
+    },
+    {
+      "id": "aplicar_dano_pc",
+      "label": {
+        "pt-BR": "Sofrer dano",
+        "en": "Take damage"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "sub",
+          "value": "max(_amount - pv_temp, 0)",
+          "min": "0"
+        },
+        {
+          "type": "modify",
+          "path": "pv_temp",
+          "op": "sub",
+          "value": "_amount",
+          "min": "0"
+        }
+      ]
+    },
+    {
+      "id": "aplicar_cura_pc",
+      "label": {
+        "pt-BR": "Receber cura",
+        "en": "Heal"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "add",
+          "value": "_amount",
+          "max": "pv.max"
+        }
+      ]
+    },
+    {
+      "id": "aplicar_dano_npc",
+      "label": {
+        "pt-BR": "Sofrer dano",
+        "en": "Take damage"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv_npc.value",
+          "op": "sub",
+          "value": "_amount",
+          "min": "0"
+        }
+      ]
+    },
+    {
+      "id": "aplicar_cura_npc",
+      "label": {
+        "pt-BR": "Receber cura",
+        "en": "Heal"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv_npc.value",
+          "op": "add",
+          "value": "_amount",
+          "max": "pv_npc.max"
+        }
+      ]
     }
   ],
   "settings": [
@@ -1977,6 +2266,216 @@
       },
       "type": "boolean",
       "default": false
+    }
+  ],
+  "slots": [
+    {
+      "id": "mao_principal",
+      "label": {
+        "pt-BR": "Mão principal",
+        "en": "Main hand"
+      },
+      "max": 1
+    },
+    {
+      "id": "mao_secundaria",
+      "label": {
+        "pt-BR": "Mão secundária",
+        "en": "Off hand"
+      },
+      "max": 1
+    },
+    {
+      "id": "armadura",
+      "label": {
+        "pt-BR": "Armadura",
+        "en": "Armor"
+      },
+      "max": 1
+    },
+    {
+      "id": "cabeca",
+      "label": {
+        "pt-BR": "Cabeça",
+        "en": "Head"
+      },
+      "max": 1
+    },
+    {
+      "id": "acessorio",
+      "label": {
+        "pt-BR": "Acessórios",
+        "en": "Accessories"
+      },
+      "max": 2
+    }
+  ],
+  "combat": {
+    "initiative": "1d20 + @iniciativa",
+    "tiebreak": "des"
+  },
+  "conditions": [
+    {
+      "id": "agarrado",
+      "label": {
+        "pt-BR": "Agarrado",
+        "en": "Grappled"
+      },
+      "icon": "🤼",
+      "modifiers": [
+        {
+          "path": "deslocamento",
+          "op": "atMost",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "amedrontado",
+      "label": {
+        "pt-BR": "Amedrontado",
+        "en": "Frightened"
+      },
+      "icon": "😱",
+      "modifiers": []
+    },
+    {
+      "id": "atordoado",
+      "label": {
+        "pt-BR": "Atordoado",
+        "en": "Stunned"
+      },
+      "icon": "💫",
+      "modifiers": [
+        {
+          "path": "deslocamento",
+          "op": "atMost",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "caido",
+      "label": {
+        "pt-BR": "Caído",
+        "en": "Prone"
+      },
+      "icon": "🛌",
+      "modifiers": []
+    },
+    {
+      "id": "cego",
+      "label": {
+        "pt-BR": "Cego",
+        "en": "Blinded"
+      },
+      "icon": "🙈",
+      "modifiers": []
+    },
+    {
+      "id": "enfeiticado",
+      "label": {
+        "pt-BR": "Enfeitiçado",
+        "en": "Charmed"
+      },
+      "icon": "💘",
+      "modifiers": []
+    },
+    {
+      "id": "envenenado",
+      "label": {
+        "pt-BR": "Envenenado",
+        "en": "Poisoned"
+      },
+      "icon": "🤢",
+      "modifiers": []
+    },
+    {
+      "id": "impedido",
+      "label": {
+        "pt-BR": "Impedido",
+        "en": "Restrained"
+      },
+      "icon": "⛓️",
+      "modifiers": [
+        {
+          "path": "deslocamento",
+          "op": "atMost",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "incapacitado",
+      "label": {
+        "pt-BR": "Incapacitado",
+        "en": "Incapacitated"
+      },
+      "icon": "😵",
+      "modifiers": []
+    },
+    {
+      "id": "inconsciente",
+      "label": {
+        "pt-BR": "Inconsciente",
+        "en": "Unconscious"
+      },
+      "icon": "💤",
+      "modifiers": [
+        {
+          "path": "deslocamento",
+          "op": "atMost",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "invisivel",
+      "label": {
+        "pt-BR": "Invisível",
+        "en": "Invisible"
+      },
+      "icon": "👻",
+      "modifiers": []
+    },
+    {
+      "id": "paralisado",
+      "label": {
+        "pt-BR": "Paralisado",
+        "en": "Paralyzed"
+      },
+      "icon": "🧊",
+      "modifiers": [
+        {
+          "path": "deslocamento",
+          "op": "atMost",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "petrificado",
+      "label": {
+        "pt-BR": "Petrificado",
+        "en": "Petrified"
+      },
+      "icon": "🗿",
+      "modifiers": [
+        {
+          "path": "deslocamento",
+          "op": "atMost",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "surdo",
+      "label": {
+        "pt-BR": "Surdo",
+        "en": "Deafened"
+      },
+      "icon": "🙉",
+      "modifiers": []
     }
   ]
 }

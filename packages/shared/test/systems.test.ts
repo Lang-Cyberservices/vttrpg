@@ -152,3 +152,111 @@ describe('manifestos', () => {
     expect(messages).toMatch(/não é um valor numérico editável/);
   });
 });
+
+describe('M5: itens, condições, combate e dano no manifesto', () => {
+  const base = {
+    id: 'm5',
+    name: 'M5',
+    author: 't',
+    version: '1.0.0',
+    minPlatformVersion: '0.5.0',
+    fields: [
+      { key: 'pv', label: 'PV', type: 'resource', default: 5, defaultMax: 5 },
+      { key: 'ca', label: 'CA', type: 'number', default: 10 },
+      { key: 'nome', label: 'Nome', type: 'text' },
+      { key: 'bonus', label: 'Bônus', type: 'number', default: 1 },
+      { key: 'dano', label: 'Dano', type: 'text', default: '1d6' },
+    ],
+    actorTypes: [
+      { id: 'pc', label: 'PC', fields: ['pv', 'ca', 'nome'], damage: 'ferir' },
+      { id: 'npc', label: 'NPC', fields: ['ca'] },
+    ],
+    actions: [
+      {
+        id: 'ferir',
+        label: 'Ferir',
+        steps: [{ type: 'modify', path: 'pv.value', op: 'sub', value: '_amount', min: '0' }],
+      },
+      {
+        id: 'golpe',
+        label: 'Golpe',
+        steps: [{ type: 'roll', formula: '@_item.dano + @ca' }, { type: 'consume' }],
+      },
+    ],
+    slots: [{ id: 'mao', label: 'Mão' }],
+    itemTypes: [
+      {
+        id: 'arma',
+        label: 'Arma',
+        fields: ['dano', 'bonus'],
+        slots: ['mao'],
+        modifiers: [{ path: 'ca', op: 'add', value: '_item.bonus' }],
+        actions: ['golpe'],
+      },
+    ],
+    conditions: [
+      {
+        id: 'lento',
+        label: 'Lento',
+        icon: '🐌',
+        modifiers: [{ path: 'ca', op: 'add', value: '-2' }],
+      },
+    ],
+    combat: { initiative: '1d20 + @ca' },
+  };
+  const issues = (m: unknown) => {
+    const r = SystemManifestSchema.safeParse(m);
+    return r.success ? [] : r.error.issues.map((i) => i.message);
+  };
+
+  it('um manifesto coerente passa e resolve dano, iniciativa e itens', () => {
+    expect(issues(base)).toEqual([]);
+    const m = SystemManifestSchema.parse(base);
+    const r = resolveSystem(m, null);
+    expect(r.actorTypes[0]).toMatchObject({ initiative: '1d20 + @ca' });
+    expect(r.actorTypes[0]!.damage?.id).toBe('ferir');
+    expect(r.actorTypes[1]!.damage).toBeNull();
+    expect(r.itemTypes[0]!.actions.map((a) => a.id)).toEqual(['golpe']);
+  });
+
+  it('recusa alvos de modificador inválidos e consume fora de item', () => {
+    const bad = structuredClone(base) as any;
+    bad.conditions[0].modifiers = [{ path: 'pv.value', op: 'add', value: '1' }];
+    bad.itemTypes[0].modifiers = [{ path: 'nome', op: 'add', value: '1' }];
+    bad.actorTypes[1].actions = ['golpe'];
+    const msgs = issues(bad).join(' | ');
+    expect(msgs).toMatch(/pv\.value' não aceita modificadores/);
+    expect(msgs).toMatch(/nome' não aceita modificadores/);
+    expect(msgs).toMatch(/'consume' só/);
+  });
+
+  it('ação de item é conferida contra cada tipo de ator que pode ter o item', () => {
+    const bad = structuredClone(base) as any;
+    bad.itemTypes[0].modifiers = [];
+    bad.actions[1].steps = [{ type: 'modify', path: 'pv.value', op: 'add', value: '1' }];
+    expect(issues(bad).join(' | ')).toMatch(/npc\/golpe/);
+    bad.itemTypes[0].actorTypes = ['pc'];
+    expect(issues(bad)).toEqual([]);
+  });
+
+  it('dano precisa usar campos do tipo; texto de dados entra entre parênteses', () => {
+    const bad = structuredClone(base) as any;
+    bad.actorTypes[1].damage = 'ferir';
+    expect(issues(bad).join(' | ')).toMatch(/ferir/);
+    expect(substituteDiceRefs('@dano + @ca', (p) => (p === 'dano' ? '2d6+1' : 3))).toBe(
+      '(2d6+1) + 3',
+    );
+    expect(() => substituteDiceRefs('@dano', () => '')).toThrow(/vazio/);
+    expect(() => substituteDiceRefs('@dano', () => '@x')).toThrow(/@/);
+  });
+
+  it('computeSheet aplica modificadores e devolve o base', () => {
+    const view = computeSheet({ fields: SystemManifestSchema.parse(base).fields }, { ca: 12 }, [
+      { path: 'ca', op: 'add', value: '2', source: 'Escudo' },
+      { path: 'pv.value', op: 'add', value: '99', source: 'Ignorado' },
+    ]);
+    expect(view.values.ca).toBe(14);
+    expect(view.values['pv.value']).toBe(5);
+    expect(view.base).toEqual({ ca: 12 });
+  });
+});

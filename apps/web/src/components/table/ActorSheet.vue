@@ -13,6 +13,8 @@ import { uploadAsset } from '../../api/assets.js';
 import { useLocalized } from '../../composables/localized.js';
 import { useTableStore, type SheetTarget } from '../../stores/table.js';
 import SheetField from './SheetField.vue';
+import EffectsPanel from './EffectsPanel.vue';
+import InventoryPanel from './InventoryPanel.vue';
 
 const props = defineProps<{ target: SheetTarget; campaignId: number; offset: number }>();
 const { t, d } = useI18n();
@@ -29,6 +31,14 @@ const title = computed(() => actor.value?.name ?? token.value?.name ?? '');
 const imageUrl = computed(() => actor.value?.imageUrl ?? token.value?.imageUrl ?? null);
 const values = computed(() => actor.value?.values ?? token.value?.sheet?.values ?? {});
 const errors = computed(() => actor.value?.errors ?? token.value?.sheet?.errors ?? {});
+const base = computed(() => actor.value?.base ?? token.value?.sheet?.base ?? {});
+const modifiers = computed(() => actor.value?.modifiers ?? token.value?.sheet?.modifiers ?? {});
+/** Ator dono dos itens (o do token, se não vinculado). */
+const itemOwner = computed(
+  () =>
+    actor.value ?? (token.value?.actorId ? table.actorsById.get(token.value.actorId) : undefined),
+);
+const effectList = computed(() => actor.value?.effects ?? token.value?.effects ?? []);
 const level = computed<OwnershipLevel>(() =>
   actor.value ? actor.value.myLevel : table.actorLevelOf(token.value?.actorId ?? null),
 );
@@ -39,9 +49,11 @@ watch([actor, token], ([a, tk]) => {
   if (!a && !tk) table.closeSheet(props.target);
 });
 
-const tab = ref<'sheet' | 'config' | 'history'>('sheet');
+const tab = ref<'sheet' | 'inventory' | 'config' | 'history'>('sheet');
 const tabs = computed(() => {
-  const list: ('sheet' | 'config' | 'history')[] = ['sheet'];
+  const list: ('sheet' | 'inventory' | 'config' | 'history')[] = ['sheet'];
+  const seesItems = table.isGm || level.value === 'observer' || level.value === 'owner';
+  if (itemOwner.value && seesItems && table.system?.itemTypes.length) list.push('inventory');
   if (actor.value && level.value === 'owner') list.push('config');
   if (level.value !== 'limited') list.push('history');
   return list;
@@ -258,6 +270,10 @@ watch(tab, (x) => {
 function pathLabel(path: string): string {
   if (path === '@name') return t('game.sheet.metaName');
   if (path === '@type') return t('game.sheet.metaType');
+  if (path === '@effect') return t('game.effects.title');
+  if (path === '@item') return t('game.sheet.tabs.inventory');
+  if (path.startsWith('@item:')) return `${path.slice(6)} (${t('game.items.quantity')})`;
+  if (path.startsWith('@equip:')) return `${path.slice(7)} (${t('game.items.slot')})`;
   const [key, part] = path.split('.');
   const f = fields.value.find((x) => x.key === key);
   const label = f ? L(f.label) : (key ?? path);
@@ -379,6 +395,8 @@ let zCounter = 20;
                   :stacked="g.columns > 1"
                   :values="values"
                   :errors="errors"
+                  :base="base"
+                  :modifiers="modifiers"
                   :editable="editable"
                   :id-base="idBase"
                   @change="change"
@@ -404,6 +422,8 @@ let zCounter = 20;
               :field="f"
               :values="values"
               :errors="errors"
+              :base="base"
+              :modifiers="modifiers"
               :editable="editable"
               :id-base="idBase"
               @change="change"
@@ -425,7 +445,15 @@ let zCounter = 20;
         <p v-if="partial && !table.isGm && (groups.length || layout)" class="muted small">
           {{ t('game.sheet.hidden') }}
         </p>
+        <EffectsPanel v-if="typeDef" :target="target" :effects="effectList" :editable="editable" />
       </template>
+
+      <InventoryPanel
+        v-else-if="tab === 'inventory' && itemOwner"
+        :actor="itemOwner"
+        :editable="editable"
+        :token-id="token?.id"
+      />
 
       <form v-else-if="tab === 'config' && actor" class="stack" @submit.prevent="saveConfig">
         <label>

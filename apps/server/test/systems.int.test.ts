@@ -272,13 +272,13 @@ describe('sistemas plugáveis', () => {
       .set({ systemVersion: '0.0.1' })
       .where(eq(campaigns.id, srdId));
     const joined = await join_(aliceS, srdId);
-    expect(joined.system.upgradeRequired).toEqual({ from: '0.0.1', to: '0.1.1' });
+    expect(joined.system.upgradeRequired).toEqual({ from: '0.0.1', to: '0.1.2' });
     expect(
       await ack(aliceS, 'sheet:update', { actorId: heroId, changes: { 'pv.value': 3 } }),
     ).toMatchObject({ ok: false, error: 'system_upgrade_required' });
 
     const report = await gm.post(`/campaigns/${srdId}/system/check`, { systemId: 'srd5' });
-    expect(report.body.report).toMatchObject({ ok: true, upgrade: { from: '0.0.1', to: '0.1.1' } });
+    expect(report.body.report).toMatchObject({ ok: true, upgrade: { from: '0.0.1', to: '0.1.2' } });
     expect((await gm.post(`/campaigns/${srdId}/system`, { systemId: 'srd5' })).status).toBe(200);
     // Já atualizado: trocar para o mesmo sistema de novo não faz sentido.
     expect((await gm.post(`/campaigns/${srdId}/system`, { systemId: 'srd5' })).status).toBe(400);

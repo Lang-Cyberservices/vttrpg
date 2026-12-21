@@ -19,7 +19,13 @@
  * `owner` (donos) ou `gm` (só o mestre).
  */
 import { z } from 'zod';
-import { evaluateDerived, validateDerived } from '@vttrpg/formula';
+import {
+  evaluateDerived,
+  validateDerived,
+  type AppliedModifier,
+  type ModifierInput,
+} from '@vttrpg/formula';
+export type { AppliedModifier, ModifierOp } from '@vttrpg/formula';
 import { hasOwnership, type OwnershipLevel } from './roles.js';
 import { LocalizedSchema } from './i18n.js';
 
@@ -138,6 +144,15 @@ export interface SheetView {
   values: SheetValues;
   /** Erros de fórmula por caminho (o campo fica sem valor). */
   errors: Record<string, string>;
+  /** Valor antes dos modificadores (itens, efeitos), só nos caminhos modificados. */
+  base?: Record<string, number>;
+  /** De onde vem cada modificação, por caminho. */
+  modifiers?: Record<string, AppliedModifier[]>;
+}
+
+/** Modificador sobre um caminho da ficha (item equipado, condição, efeito). */
+export interface SheetModifier extends ModifierInput {
+  path: string;
 }
 
 export class SheetError extends Error {
@@ -284,7 +299,11 @@ export function applySheetChanges(
  * Ficha completa a partir do que está guardado: preenche faltantes com o valor
  * inicial, ignora lixo de schemas antigos e calcula os derivados.
  */
-export function computeSheet(cfg: SystemConfig, stored: SheetValues): SheetView {
+export function computeSheet(
+  cfg: SystemConfig,
+  stored: SheetValues,
+  modifiers: readonly SheetModifier[] = [],
+): SheetView {
   const paths = sheetPaths(cfg);
   const values: SheetValues = {};
   const numeric: Record<string, number> = {};
@@ -296,11 +315,39 @@ export function computeSheet(cfg: SystemConfig, stored: SheetValues): SheetView 
     if (typeof value === 'number') numeric[path] = value;
     else if (typeof value === 'boolean') numeric[path] = value ? 1 : 0;
   }
-  const derived = evaluateDerived(derivedFormulas(cfg), numeric);
-  for (const path of Object.keys(derivedFormulas(cfg))) {
-    if (Object.hasOwn(derived.values, path)) values[path] = derived.values[path]!;
+  const byPath: Record<string, SheetModifier[]> = {};
+  for (const m of modifiers) {
+    const info = paths.get(m.path);
+    // Só números (e máximos não calculados); nunca o valor atual de um recurso.
+    if (!info || info.kind !== 'number' || modifierTargetProblem(cfg, m.path)) continue;
+    (byPath[m.path] ??= []).push(m);
   }
-  return { values, errors: derived.errors };
+  const formulas = derivedFormulas(cfg);
+  const derived = evaluateDerived(formulas, numeric, byPath);
+  for (const path of new Set([...Object.keys(formulas), ...Object.keys(byPath)])) {
+    if (Object.hasOwn(derived.values, path)) values[path] = derived.values[path]!;
+    else if (Object.hasOwn(derived.errors, path)) delete values[path];
+  }
+  const view: SheetView = { values, errors: derived.errors };
+  if (Object.keys(derived.base).length > 0) {
+    view.base = derived.base;
+    view.modifiers = derived.applied;
+  }
+  return view;
+}
+
+/**
+ * Este caminho pode receber modificadores? Só campos numéricos e máximos de
+ * recurso; o valor atual de um recurso (PV) muda por ações, não por bônus.
+ * Devolve o motivo, ou null se pode.
+ */
+export function modifierTargetProblem(cfg: { fields: FieldDef[] }, path: string): string | null {
+  const [key, sub] = path.split('.');
+  const field = cfg.fields.find((f) => f.key === key);
+  if (!field) return `Campo desconhecido '${path}'`;
+  if (field.type === 'number' && sub === undefined) return null;
+  if (field.type === 'resource' && sub === 'max') return null;
+  return `'${path}' não aceita modificadores (só números e máximos de recurso)`;
 }
 
 /** O espectador com esta posse pode ver campos com esta visibilidade? */
@@ -334,7 +381,15 @@ export function projectSheet(
     }
     return out;
   };
-  return { values: pick(view.values), errors: pick(view.errors) };
+  const out: SheetView = { values: pick(view.values), errors: pick(view.errors) };
+  if (view.base) {
+    const base = pick(view.base);
+    if (Object.keys(base).length > 0) {
+      out.base = base;
+      out.modifiers = pick(view.modifiers ?? {});
+    }
+  }
+  return out;
 }
 
 /** Valores de uma barra de token ligada a um recurso, se visíveis. */

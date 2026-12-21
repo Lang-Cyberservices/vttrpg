@@ -37,6 +37,11 @@ import {
   type ServerToClientEvents,
   type TokenDto,
   type UpdateTokenInput,
+  type AddEffectInput,
+  type ApplyDamageResultDto,
+  type CombatDto,
+  type CreateItemInput,
+  type ItemDto,
 } from '@vttrpg/shared';
 import { firstBlockingHit } from '@vttrpg/vision';
 
@@ -94,6 +99,8 @@ export const useTableStore = defineStore('table', () => {
   const openSheets = ref<SheetTarget[]>([]);
   /** Visibilidade das rolagens (chat e ações da ficha). */
   const rollVisibility = ref<MessageVisibility>('public');
+  /** Combate da cena na tela (RN-060). */
+  const combat = ref<CombatDto | null>(null);
 
   // Ouvintes de efêmeros (o renderer do mapa se inscreve).
   const pingListeners = new Set<(p: PingEvent) => void>();
@@ -247,12 +254,14 @@ export const useTableStore = defineStore('table', () => {
     if (sceneId === null) {
       scene.value = null;
       tokens.value = [];
+      combat.value = null;
       return;
     }
     const state = await request<SceneStateDto>('scene:get', { sceneId });
     const sameScene = scene.value?.id === state.scene.id;
     scene.value = state.scene;
     tokens.value = state.tokens;
+    combat.value = state.combat;
     walls.value = state.walls;
     lights.value = state.lights;
     selectedWallId.value = null;
@@ -380,6 +389,12 @@ export const useTableStore = defineStore('table', () => {
     s.on('exploration:reset', (p) => explorationListeners.forEach((fn) => fn(p.sceneId)));
     s.on('chat:message', (p) => addMessage(p.message));
     s.on('actor:upserted', (p) => upsertActor(p.actor));
+    s.on('combat:updated', (p) => {
+      if (p.sceneId !== scene.value?.id) return;
+      if (!p.combat || !combat.value || combat.value.version <= p.combat.version) {
+        combat.value = p.combat;
+      }
+    });
     s.on('actor:removed', (p) => removeActor(p.actorId));
     s.on('system:updated', (p) => {
       system.value = p.system;
@@ -414,6 +429,7 @@ export const useTableStore = defineStore('table', () => {
     actors.value = [];
     system.value = null;
     openSheets.value = [];
+    combat.value = null;
   }
 
   // ---------- Ações ----------
@@ -507,12 +523,18 @@ export const useTableStore = defineStore('table', () => {
     const actor = target.kind === 'actor' ? actorsById.value.get(target.id) : undefined;
     const token =
       target.kind === 'token' ? tokens.value.find((t) => t.id === target.id) : undefined;
-    const prevActor = actor && { ...actor, values: { ...actor.values } };
+    const prevActor = actor && { ...actor, values: { ...actor.values }, base: { ...actor.base } };
     const prevToken = token && { ...token };
     const optimistic = Object.fromEntries(
       Object.entries(changes).filter((e): e is [string, SheetValue] => e[1] !== null),
     );
-    if (actor) Object.assign(actor.values, optimistic);
+    if (actor) {
+      // Campo modificado por item/efeito: a edição mexe no base, o valor final vem do servidor.
+      for (const [path, v] of Object.entries(optimistic)) {
+        if (typeof v === 'number' && Object.hasOwn(actor.base, path)) actor.base[path] = v;
+        else actor.values[path] = v;
+      }
+    }
     if (token?.sheet) Object.assign(token.sheet.values, optimistic);
     try {
       const res = await request<{ actor?: ActorDto; token?: TokenDto }>('sheet:update', payload);
@@ -858,6 +880,139 @@ export const useTableStore = defineStore('table', () => {
     return token.actorId ? actorType(actorsById.value.get(token.actorId)?.type) : undefined;
   }
 
+  // ---------- Inventário, efeitos, combate e dano (M5) ----------
+
+  function locale() {
+    return i18n.global.locale.value;
+  }
+  function visibilityForActions() {
+    const v = rollVisibility.value;
+    return v === 'whisper' ? 'gm' : v;
+  }
+
+  async function createItem(input: CreateItemInput): Promise<void> {
+    await request('item:create', input);
+  }
+
+  async function updateItem(item: ItemDto, patch: Record<string, unknown>): Promise<void> {
+    try {
+      await request('item:update', { id: item.id, version: item.version, patch });
+    } catch (err) {
+      if (err instanceof SocketError && err.code === 'conflict') flash('conflict');
+      else throw err;
+    }
+  }
+
+  async function deleteItem(id: number): Promise<void> {
+    await request('item:delete', { id });
+  }
+
+  async function moveItem(item: ItemDto, slot: string | null): Promise<void> {
+    await request('item:move', { id: item.id, version: item.version, slot });
+  }
+
+  async function useItem(item: ItemDto, actionId: string, tokenId?: number) {
+    return request<RunActionResultDto>('item:use', {
+      id: item.id,
+      actionId,
+      ...(tokenId ? { tokenId } : {}),
+      visibility: visibilityForActions(),
+      locale: locale(),
+    });
+  }
+
+  async function addEffect(input: AddEffectInput): Promise<void> {
+    await request('effect:add', input);
+  }
+
+  async function removeEffect(id: number): Promise<void> {
+    await request('effect:remove', { id });
+  }
+
+  /** Aplica dano ou cura (RN-066) aos tokens dados. */
+  async function applyDamage(
+    tokenIds: number[],
+    amount: number,
+    kind: 'damage' | 'healing',
+    half = false,
+  ): Promise<ApplyDamageResultDto> {
+    return request<ApplyDamageResultDto>('damage:apply', {
+      tokenIds,
+      amount,
+      kind,
+      half,
+      locale: locale(),
+    });
+  }
+
+  /** Posso aplicar dano/cura neste token? Mestre sempre; jogador se for dono. */
+  function canDamage(token: TokenDto, kind: 'damage' | 'healing'): boolean {
+    if (!token.actorId || readOnly.value) return false;
+    if (!isGm.value && actorLevelOf(token.actorId) !== 'owner') return false;
+    const type = tokenActorType(token);
+    // O mestre pode não ter o ator na lista (nunca acontece); o servidor confere.
+    if (!type) return isGm.value;
+    return !!(kind === 'damage' ? type.damage : type.healing);
+  }
+
+  function setCombat(c: CombatDto | null) {
+    if (!c || !combat.value || combat.value.version <= c.version || combat.value.id !== c.id) {
+      combat.value = c;
+    }
+  }
+
+  async function addToCombat(tokenIds: number[]): Promise<void> {
+    if (!scene.value || tokenIds.length === 0) return;
+    setCombat(await request<CombatDto>('combat:add', { sceneId: scene.value.id, tokenIds }));
+  }
+
+  async function combatAction(event: string, payload: Record<string, unknown> = {}) {
+    const c = combat.value;
+    if (!c) return;
+    const res = await request<CombatDto | null>(event, { combatId: c.id, ...payload });
+    setCombat(res);
+  }
+
+  async function combatTurn(direction: 'next' | 'prev'): Promise<void> {
+    const c = combat.value;
+    if (!c) return;
+    try {
+      await combatAction('combat:turn', {
+        direction,
+        expectedRound: c.round,
+        expectedActiveId: c.activeCombatantId,
+      });
+    } catch (err) {
+      // Alguém mudou o turno antes: o estado novo já chegou pelo evento.
+      if (err instanceof SocketError && err.code === 'conflict') return;
+      throw err;
+    }
+  }
+
+  async function rollInitiative(
+    which: 'ids' | 'npcs' | 'all' | 'mine',
+    combatantIds: number[] = [],
+    reroll = false,
+  ): Promise<void> {
+    await combatAction('combat:rollInitiative', { which, combatantIds, reroll, locale: locale() });
+  }
+
+  async function updateCombatant(
+    combatantId: number,
+    patch: { initiative?: number | null; hidden?: boolean; defeated?: boolean },
+  ): Promise<void> {
+    setCombat(await request<CombatDto>('combatant:update', { combatantId, patch }));
+  }
+
+  async function removeCombatant(combatantId: number): Promise<void> {
+    setCombat(await request<CombatDto>('combatant:remove', { combatantId }));
+  }
+
+  async function endCombat(): Promise<void> {
+    await combatAction('combat:end');
+    combat.value = null;
+  }
+
   async function updateSystemSettings(settings: Record<string, SheetValue>): Promise<void> {
     if (!system.value) return;
     system.value = await request<SystemStateDto>('system:settings', {
@@ -986,5 +1141,22 @@ export const useTableStore = defineStore('table', () => {
     deleteLight,
     resetExploration,
     onExplorationReset,
+    combat,
+    createItem,
+    updateItem,
+    deleteItem,
+    moveItem,
+    useItem,
+    addEffect,
+    removeEffect,
+    applyDamage,
+    canDamage,
+    addToCombat,
+    combatAction,
+    combatTurn,
+    rollInitiative,
+    updateCombatant,
+    removeCombatant,
+    endCombat,
   };
 });

@@ -9,9 +9,11 @@ import {
   FieldKeySchema,
   MAX_TEXT_LENGTH,
   SystemConfigSchema,
+  type AppliedModifier,
   type SheetValue,
   type SheetValues,
 } from './sheet.js';
+import type { EffectDto, ItemDto } from './combat.js';
 
 const Id = z.number().int().positive();
 
@@ -33,6 +35,14 @@ export interface ActorDto {
   /** Valores visíveis para quem recebe (com derivados já calculados). */
   values: SheetValues;
   errors: Record<string, string>;
+  /** Valor antes de itens e efeitos, nos campos modificados (edição mexe nele). */
+  base: Record<string, number>;
+  /** Fontes das modificações por campo. */
+  modifiers: Record<string, AppliedModifier[]>;
+  /** Inventário (posse observador ou mais). */
+  items: ItemDto[];
+  /** Efeitos e condições ativos (os ocultos só para o mestre). */
+  effects: EffectDto[];
   createdBy: number | null;
   version: number;
 }

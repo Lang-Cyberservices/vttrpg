@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import {
   SystemConfigSchema,
   actorTypeForPlayer,
+  itemTypeForPlayer,
   isSafeUpgrade,
   resolveSystem,
   type ActorTypeView,
@@ -72,6 +73,10 @@ export async function loadCampaignSystem(
         customizable: false,
         customFields: null,
         actorTypes: [],
+        itemTypes: [],
+        slots: [],
+        conditions: [],
+        tiebreak: null,
         settingsDef: [],
         settings: {},
         version,
@@ -96,6 +101,10 @@ export async function loadCampaignSystem(
       customizable: manifest.customizableFields,
       customFields: resolved.customFields,
       actorTypes: resolved.actorTypes,
+      itemTypes: resolved.itemTypes,
+      slots: manifest.slots,
+      conditions: manifest.conditions,
+      tiebreak: manifest.combat?.tiebreak ?? null,
       settingsDef: manifest.settings,
       settings: resolved.settings,
       version,
@@ -111,6 +120,7 @@ export function systemFor(state: SystemStateDto, viewer: Viewer): SystemStateDto
     ...state,
     customFields: state.customFields?.filter((f) => f.visibility !== 'gm') ?? null,
     actorTypes: state.actorTypes.map(actorTypeForPlayer),
+    itemTypes: state.itemTypes.map(itemTypeForPlayer),
   };
 }
 

@@ -38,7 +38,7 @@ O núcleo **não conhece** nenhum sistema de RPG específico. Ele trabalha com s
 | Pacote            | Conteúdo                                                                                                                                                           | Roda em                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
 | `@vttrpg/dice`    | Parser e roller de expressões (`4d6kh3+2`, `2d20kl1`, `3d6!`, `2d6r1`), com RNG criptográfico e limites anti-abuso                                                 | servidor (oficial) e cliente (prévia) |
-| `@vttrpg/formula` | Parser Pratt sem `eval`, funções em lista fechada, dependências e campos derivados com detecção de ciclo                                                           | servidor e cliente                    |
+| `@vttrpg/formula` | Parser Pratt sem `eval`, funções em lista fechada, dependências e campos derivados com detecção de ciclo; modificadores de itens e efeitos entram no mesmo grafo   | servidor e cliente                    |
 | `@vttrpg/shared`  | Schemas Zod do protocolo HTTP/WS, papéis e níveis de posse                                                                                                         | servidor e cliente                    |
 | `@vttrpg/vision`  | Paredes, linha de visão, luz e colisão (CDT portado do PlanarAlly/CGAL; ver ADR 0002). O servidor decide o que cada um recebe; o cliente desenha com a mesma regra | servidor e cliente                    |
 | `@vttrpg/server`  | API, tempo real, persistência e migrações                                                                                                                          | Node                                  |
@@ -48,6 +48,14 @@ Os pacotes de `packages/*` exportam o código TypeScript direto (`"exports": "./
 
 - no dev, o `tsx` (servidor) e o Vite (web) consomem esse código diretamente;
 - no build de produção, o servidor é empacotado com esbuild (`apps/server/scripts/build.mjs`), embutindo os `@vttrpg/*` e deixando as dependências de terceiros externas.
+
+## Ficha, itens e efeitos
+
+A ficha guarda só valores **base**. O valor que se vê é calculado no servidor por `sheetFor` (`apps/server/src/services/actors.ts`): campos derivados do sistema mais os modificadores dos itens equipados (ou passivos) e dos efeitos ativos. Edições e ações gravam no base, e o histórico registra o base. Um token vinculado usa os efeitos do ator e os próprios; um não vinculado, só os próprios. Os itens são sempre do ator.
+
+## Combate
+
+Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são funções puras (`apps/server/src/services/combat.ts`). Os efeitos em rodadas e turnos contam só quando o combate passa de uma marca d'água `(rodada, posição)`, para que voltar e avançar não conte duas vezes. Efeitos em segundos têm `expires_at` e são apagados por um varredor periódico (`effect-sweeper.ts`) com `DELETE … WHERE expires_at <= NOW()`, seguro com vários processos. Cada mudança emite `combat:updated` com o estado inteiro, projetado por espectador.
 
 ## Persistência
 

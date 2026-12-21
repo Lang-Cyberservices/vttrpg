@@ -253,18 +253,57 @@ function findUnknownFunction(node: FormulaNode): string | undefined {
   }
 }
 
+/** Operações de modificador (RN-045, RN-065). */
+export type ModifierOp = 'add' | 'set' | 'atLeast' | 'atMost';
+
+/** Um modificador sobre um caminho numérico, vindo de um item ou efeito. */
+export interface ModifierInput {
+  op: ModifierOp;
+  /** Fórmula do valor; pode usar os caminhos da ficha e `constants`. */
+  value: string;
+  /** Só para `set`: vence a maior prioridade (depois, o maior valor). */
+  priority?: number;
+  /** De onde veio (nome do item ou do efeito), para mostrar na ficha. */
+  source: string;
+  /** Valores fixos visíveis só a este modificador (ex.: `_item.ca_base`). */
+  constants?: Record<string, number>;
+}
+
+export interface AppliedModifier {
+  source: string;
+  op: ModifierOp;
+  value: number;
+}
+
+export interface DerivedResult {
+  values: Record<string, number>;
+  errors: Record<string, string>;
+  /** Valor antes dos modificadores, só para os caminhos modificados. */
+  base: Record<string, number>;
+  /** Modificadores aplicados por caminho. */
+  applied: Record<string, AppliedModifier[]>;
+}
+
 /**
  * Como computeDerived, mas nunca lança: um campo com erro (ou que depende de
  * um campo com erro) fica fora de `values` e ganha uma mensagem em `errors`.
  * É o que a ficha usa em tempo de jogo, onde um erro não pode derrubar o resto.
+ *
+ * `modifiers` entra no mesmo cálculo: o caminho modificado vira mais um nó do
+ * grafo (depende das fórmulas dos modificadores), então campos derivados dele
+ * veem o valor final e ciclos são detectados do mesmo jeito.
  */
 export function evaluateDerived(
   derived: Record<string, string>,
   base: Record<string, number>,
-): { values: Record<string, number>; errors: Record<string, string> } {
+  modifiers: Record<string, readonly ModifierInput[]> = {},
+): DerivedResult {
   const values: Record<string, number> = {};
   for (const [k, v] of Object.entries(base)) if (!Object.hasOwn(derived, k)) values[k] = v;
   const errors: Record<string, string> = {};
+  const baseOut: Record<string, number> = {};
+  const applied: Record<string, AppliedModifier[]> = {};
+
   const parsed = new Map<string, FormulaNode>();
   for (const [path, src] of Object.entries(derived)) {
     try {
@@ -273,35 +312,116 @@ export function evaluateDerived(
       errors[path] = (err as Error).message;
     }
   }
+  // Modificadores só valem para caminhos que existem (guardados ou derivados).
+  const mods = new Map<
+    string,
+    { input: ModifierInput; node: FormulaNode | null; error?: string }[]
+  >();
+  for (const [path, list] of Object.entries(modifiers)) {
+    if (!Object.hasOwn(values, path) && !Object.hasOwn(derived, path)) continue;
+    if (list.length === 0) continue;
+    mods.set(
+      path,
+      list.map((input) => {
+        try {
+          return { input, node: parseFormula(input.value) };
+        } catch (err) {
+          return { input, node: null, error: (err as Error).message };
+        }
+      }),
+    );
+  }
+  const isNode = (p: string) => Object.hasOwn(derived, p) || mods.has(p);
+  const depsOf = (path: string): string[] => {
+    const out = new Set<string>();
+    const node = parsed.get(path);
+    if (node) formulaDependencies(node).forEach((d) => out.add(d));
+    for (const m of mods.get(path) ?? []) {
+      if (!m.node) continue;
+      for (const d of formulaDependencies(m.node)) {
+        if (!m.input.constants || !Object.hasOwn(m.input.constants, d)) out.add(d);
+      }
+    }
+    return [...out];
+  };
+  const read = (p: string) => (Object.hasOwn(values, p) ? values[p] : undefined);
+
   const state = new Map<string, 'visiting' | 'done'>();
   const visit = (path: string): void => {
     if (state.get(path) === 'done') return;
     if (state.get(path) === 'visiting') {
-      errors[path] = 'Ciclo entre campos derivados';
+      errors[path] = mods.has(path) ? 'Ciclo entre modificadores' : 'Ciclo entre campos derivados';
       return;
     }
     state.set(path, 'visiting');
-    const node = parsed.get(path);
-    if (node) {
-      for (const dep of formulaDependencies(node)) {
-        if (Object.hasOwn(derived, dep)) visit(dep);
-      }
-      const brokenDep = formulaDependencies(node).find((d) => Object.hasOwn(errors, d));
-      if (errors[path] === undefined) {
-        if (brokenDep) errors[path] = `Depende de '${brokenDep}', que tem erro`;
-        else {
-          try {
-            values[path] = evaluateFormula(node, (p) =>
-              Object.hasOwn(values, p) ? values[p] : undefined,
-            );
-          } catch (err) {
-            errors[path] = (err as Error).message;
+    const deps = depsOf(path);
+    for (const dep of deps) if (isNode(dep)) visit(dep);
+    const brokenDep = deps.find((d) => d !== path && Object.hasOwn(errors, d));
+    if (errors[path] === undefined) {
+      if (brokenDep) errors[path] = `Depende de '${brokenDep}', que tem erro`;
+      else {
+        try {
+          const node = parsed.get(path);
+          let v = node ? evaluateFormula(node, read) : values[path]!;
+          const list = mods.get(path);
+          if (list) {
+            baseOut[path] = v;
+            v = applyModifiers(v, list, read, (a) => (applied[path] ??= []).push(a));
           }
+          values[path] = v;
+        } catch (err) {
+          errors[path] = (err as Error).message;
+          delete values[path];
         }
       }
     }
+    if (errors[path] !== undefined) delete values[path];
     state.set(path, 'done');
   };
-  for (const path of Object.keys(derived)) visit(path);
-  return { values, errors };
+  for (const path of new Set([...Object.keys(derived), ...mods.keys()])) visit(path);
+  return { values, errors, base: baseOut, applied };
+}
+
+function applyModifiers(
+  base: number,
+  list: readonly { input: ModifierInput; node: FormulaNode | null; error?: string }[],
+  read: Resolver,
+  report: (a: AppliedModifier) => void,
+): number {
+  const evaluated = list.map(({ input, node, error }) => {
+    if (!node) throw new FormulaError(`Modificador de '${input.source}': ${error}`);
+    const consts = input.constants;
+    const value = evaluateFormula(node, (p) =>
+      consts && Object.hasOwn(consts, p) ? consts[p] : read(p),
+    );
+    return { input, value };
+  });
+  // set: maior prioridade, depois maior valor; o resto ignora os sets perdedores.
+  let v = base;
+  const sets = evaluated.filter((e) => e.input.op === 'set');
+  if (sets.length > 0) {
+    const win = sets.reduce((a, b) =>
+      (b.input.priority ?? 0) > (a.input.priority ?? 0) ||
+      ((b.input.priority ?? 0) === (a.input.priority ?? 0) && b.value > a.value)
+        ? b
+        : a,
+    );
+    v = win.value;
+    report({ source: win.input.source, op: 'set', value: win.value });
+  }
+  for (const e of evaluated) {
+    if (e.input.op !== 'add') continue;
+    v += e.value;
+    report({ source: e.input.source, op: 'add', value: e.value });
+  }
+  for (const e of evaluated) {
+    if (e.input.op === 'atLeast' && v < e.value) {
+      v = e.value;
+      report({ source: e.input.source, op: 'atLeast', value: e.value });
+    } else if (e.input.op === 'atMost' && v > e.value) {
+      v = e.value;
+      report({ source: e.input.source, op: 'atMost', value: e.value });
+    }
+  }
+  return v;
 }

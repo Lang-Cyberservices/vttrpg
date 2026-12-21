@@ -9,7 +9,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M2 Atores e fichas                   | ✅ concluído | Fase 1 da spec                                                 |
 | M3 Sistemas plugáveis                | ✅ concluído | Fase 2 da spec                                                 |
 | M4 Visão e luz                       | ✅ concluído | Portar o motor de visão do PlanarAlly                          |
-| M5 Combate e inventário              |              | Fase 3 da spec                                                 |
+| M5 Combate e inventário              | ✅ concluído | Fase 3 da spec                                                 |
 | M6 Compêndios, diário, import/export |              | Fases 4, 12 e 15 da spec                                       |
 | M7 Módulos e SDK                     |              | Fase 5 da spec                                                 |
 | M8 Ecossistema                       |              | Fase 6 da spec                                                 |
@@ -125,8 +125,8 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 
 ### Pendências conhecidas
 
-- Ações ainda não têm condições, alvos, dano em outro token nem consumo de item (M5, com itens e condições).
-- Rolagem de dano a partir de um campo de texto (`dano_npc: 1d6+2`) ainda não existe: `@campo` só aceita números.
+- ~~Ações ainda não têm condições, alvos, dano em outro token nem consumo de item~~: dano em outro token, consumo e condições entraram no M5; alvos continuam pendentes.
+- ~~Rolagem de dano a partir de um campo de texto (`dano_npc: 1d6+2`)~~: resolvido no M5.
 - Trocar o tipo de um ator mantém os valores, mas campos com o mesmo nome e sentido diferente entre sistemas não são convertidos.
 - Sistemas são lidos só na subida do servidor; instalar ou atualizar exige reiniciar.
 
@@ -204,17 +204,81 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Escadas e passagens entre andares: hoje o mestre muda o andar do token à mão.
 - CDT incremental (o `iterative.ts` do PlanarAlly): hoje a triangulação do andar é refeita quando uma parede muda, com cache LRU.
 - Exploração salva só no navegador: trocar de máquina começa do zero. O "esquecer áreas exploradas" do mestre limpa a de quem está conectado.
-- Condições e auras visíveis no token (parte de RN-075) entram no M5, junto com as condições.
+- ~~Condições visíveis no token (parte de RN-075)~~: resolvido no M5. Auras continuam pendentes.
 - Arrastar as pontas de uma parede existente: hoje se apaga e redesenha.
 - Luz com gradiente suave: hoje são duas faixas (plena e penumbra).
 
-## M5 — Combate e inventário (Fase 3 da spec)
+## M5 — Combate e inventário (Fase 3 da spec) ✅
 
 - **Iniciativa:** regras do sistema, turnos, rodadas e participante ativo (RN-060…063, RN-067).
 - **Condições e efeitos:** efeitos com duração em rodadas, turnos, tempo real ou ilimitada (RN-064, RN-065).
 - **Dano:** aplicação definida pelo sistema (RN-066).
 - **Inventário:** inventário, equipamento por slot, quantidade e consumo, modificadores automáticos (RN-040…045).
 - **Critério:** uma sessão de combate completa com fichas e regras do sistema selecionado.
+
+### O que foi entregue
+
+- **Modificadores na ficha:** `evaluateDerived` (`packages/formula`) recebe modificadores de itens e efeitos.
+  - Operações `add`, `set` (vence a maior `priority`, depois o maior valor), `atLeast` e `atMost`, nesta ordem: `set`, somas, limites.
+  - Só campos `number` e o máximo de `resource` podem ser alvo (`modifierTargetProblem`). Ciclos viram erro no campo, sem derrubar a ficha.
+  - A ficha guarda o valor **base**. O DTO traz `values` (final), `base` e `modifiers` (as fontes) dos campos modificados; ações e edições gravam no base.
+  - Uma função só calcula a ficha no servidor: `sheetFor(contexto, ator, token)`.
+- **Manifesto** (`CORE_VERSION = 0.5.0`):
+  - `slots` (`{ id, label, max }`);
+  - tipos de item com campos, `actorTypes`, `stackable`, `deleteWhenEmpty`, `slots`, `passive`, `modifiers` e `actions`;
+  - `conditions` (`{ id, label, icon, modifiers }`);
+  - `combat` (`initiative`, `tiebreak`);
+  - `damage` e `healing` por tipo de ator (ações com `_amount`);
+  - passo `consume` (só em ações de item);
+  - `@campo` de texto em rolagens (`@dano_npc`, `@_item.dano`): entra entre parênteses; texto vazio ou com `@` dá erro claro.
+  - Ações de item são validadas contra cada tipo de ator permitido.
+- **Banco** (migração `0006`): tabelas `items`, `effects`, `combats` e `combatants`; o token ganha `display_effects`.
+- **Inventário (RN-040…045):**
+  - criar, editar, apagar, equipar num slot (trava o ator e confere a capacidade: `slot_full`) e usar;
+  - `consume` trava a linha do item, recusa se faltar (`not_enough`) e apaga o item vazio se o tipo pedir;
+  - itens chegam a quem tem nível observador ou mais, com os campos filtrados pela visibilidade;
+  - num token não vinculado dá para usar ações sem gasto; os itens pertencem ao ator modelo.
+- **Efeitos (RN-064/065):**
+  - condição do sistema ou efeito livre, com duração em rodadas, turnos, segundos ou sem limite; só o mestre cria efeito oculto;
+  - rodadas contam no início do turno da âncora (quem estava na vez ao aplicar; sem âncora, no início da rodada);
+  - turnos contam no fim do turno de quem carrega, menos no turno em que foi aplicado;
+  - uma marca d'água `(rodada, posição)` impede que voltar e avançar conte duas vezes;
+  - fora de combate, rodadas e turnos ficam parados; encerrar o combate apaga os efeitos presos a ele;
+  - um varredor apaga efeitos em segundos a cada 5 s, seguro com vários processos.
+- **Combate (RN-060…063, RN-067):**
+  - um por cena; ordem por iniciativa, desempate, ordem de entrada e id;
+  - o mestre adiciona tokens, rola iniciativa (escolhidos, NPCs ou todos), edita, oculta, marca derrotado, remove, avança, volta e encerra;
+  - o jogador rola a iniciativa dos próprios combatentes e passa a própria vez;
+  - avançar e voltar exigem a rodada e o ativo esperados (`conflict`), contra duplo clique e corrida;
+  - tokens da camada do mestre entram ocultos e a rolagem deles vai só para o mestre;
+  - remover o ativo passa a vez; apagar o token tira do combate;
+  - `combat:updated` manda o estado inteiro, projetado por espectador (sem ocultos, nomes conforme a exibição do token).
+- **Dano (RN-066):** `damage:apply` roda a ação `damage` ou `healing` do tipo do ator com `_amount` (metade arredondada para baixo). O mestre aplica em qualquer token; o jogador, só nos dele. O chat mostra só o nome e o valor.
+- **Sistemas:**
+  - `srd5` 0.1.2: slots, armas corpo a corpo e à distância, armadura (`set ca`), escudo (`add ca`), poção (consome e cura), equipamento, 14 condições, iniciativa `1d20 + @iniciativa` com desempate por Destreza, dano do PJ absorvido primeiro pelos PV temporários.
+  - `simple` 1.2.0: dano e cura em `pv`, iniciativa `1d20`, condições sem modificadores e um tipo de item genérico.
+- **Web:**
+  - rastreador de combate flutuante no canto do mapa e botão ⚔ na barra de ferramentas;
+  - aba **Inventário** e seção **Condições e efeitos** na ficha;
+  - campo modificado mostra o base editável e o valor final, com as fontes no tooltip;
+  - rolagens do chat ganham **Dano**, **½** e **Cura**, aplicados ao token selecionado;
+  - anel no token de quem está na vez e ícones das condições acima do token (`displayEffects`: `always`, `hover`, `owner`, `gm`).
+- **Testes:** unitários de modificadores, ordem de turnos e marca d'água, e do manifesto; integração em `combat.int.test.ts` e `inventory.int.test.ts`.
+
+**Decisões que mudaram em relação ao plano**
+
+- O rastreador de combate é um painel flutuante sobre o mapa, não uma sétima aba da barra lateral.
+- Efeitos do ator valem para ele e para os tokens vinculados; um token não vinculado usa só os próprios efeitos.
+- O histórico de itens e efeitos fica no histórico do ator, com os caminhos `@item`, `@item:<nome>`, `@equip:<nome>` e `@effect`.
+
+### Pendências conhecidas
+
+- Mirar tokens (alvos) e aplicar o resultado no alvo: hoje dano e cura vão para o token selecionado.
+- Tipos de dano, resistências e vulnerabilidades.
+- Auras e modelos de área.
+- Itens avulsos, transferência entre atores e compêndio de itens (M6).
+- Efeitos em tempo real não pausam com o jogo.
+- Condições sem modificadores numéricos são só marcadores: vantagem, desvantagem e "não pode agir" não são automáticos.
 
 ## M6 — Compêndios, diário e import/export (Fases 4, 12 e 15 da spec)
 

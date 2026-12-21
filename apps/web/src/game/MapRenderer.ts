@@ -54,6 +54,8 @@ interface TokenView {
   /** Nome e barras, que podem aparecer só ao passar o mouse (RN-075). */
   label: Container | null;
   bars: Container | null;
+  /** Ícones das condições (RN-075). */
+  effects: Container | null;
 }
 
 type Gesture =
@@ -109,6 +111,8 @@ export class MapRenderer {
   private dimmed = new Set<number>();
   private tokens = new Map<number, TokenView>();
   private selectedId: number | null = null;
+  /** Token do combatente da vez (anel em volta). */
+  private activeTokenId: number | null = null;
   private tool: Tool = 'select';
   private gesture: Gesture | null = null;
   private mapLoad = 0;
@@ -214,7 +218,14 @@ export class MapRenderer {
       seen.add(dto.id);
       const existing = this.tokens.get(dto.id);
       if (!existing) {
-        const tv: TokenView = { dto, key: '', view: new Container(), label: null, bars: null };
+        const tv: TokenView = {
+          dto,
+          key: '',
+          view: new Container(),
+          label: null,
+          bars: null,
+          effects: null,
+        };
         this.tokens.set(dto.id, tv);
         this.rebuildToken(tv);
         continue;
@@ -232,6 +243,17 @@ export class MapRenderer {
       }
     }
     this.drawSelection();
+  }
+
+  /** Marca o token de quem está na vez no combate (RN-061). */
+  setActive(id: number | null): void {
+    if (id === this.activeTokenId) return;
+    const prev = this.activeTokenId;
+    this.activeTokenId = id;
+    for (const tid of [prev, id]) {
+      const tv = tid !== null ? this.tokens.get(tid) : undefined;
+      if (tv) this.rebuildToken(tv);
+    }
   }
 
   setSelected(id: number | null): void {
@@ -511,6 +533,29 @@ export class MapRenderer {
       barBox.addChild(g);
     });
 
+    // Condições no alto do token.
+    tv.effects = null;
+    if (dto.effects.length > 0) {
+      const icons = new Text({
+        text: dto.effects
+          .slice(0, 6)
+          .map((e) => e.icon)
+          .join(''),
+        style: { fontSize: Math.max(12, grid * 0.24) },
+      });
+      icons.anchor.set(0.5, 1);
+      icons.position.set(w / 2, 2);
+      tv.effects = icons;
+      tv.view.addChild(icons);
+    }
+
+    if (dto.id === this.activeTokenId) {
+      const ring = new Graphics()
+        .ellipse(w / 2, h / 2, w / 2 + 5, h / 2 + 5)
+        .stroke({ width: 4, color: '#facc15', alpha: 0.95 });
+      tv.view.addChildAt(ring, 0);
+    }
+
     this.applyAlpha(tv);
     this.applyInfoVisibility(tv);
     tv.view.position.set(dto.x, dto.y);
@@ -527,6 +572,7 @@ export class MapRenderer {
     const focused = tv.dto.id === this.hoverId || tv.dto.id === this.selectedId;
     if (tv.label) tv.label.visible = tv.dto.displayName !== 'hover' || focused;
     if (tv.bars) tv.bars.visible = tv.dto.displayBars !== 'hover' || focused;
+    if (tv.effects) tv.effects.visible = tv.dto.displayEffects !== 'hover' || focused;
   }
 
   private setHover(id: number | null): void {
@@ -556,6 +602,9 @@ export class MapRenderer {
       t.layer,
       t.displayName,
       t.displayBars,
+      t.displayEffects,
+      t.effects.map((e) => e.icon).join(''),
+      t.id === this.activeTokenId,
       ...bars,
     ].join('|');
   }

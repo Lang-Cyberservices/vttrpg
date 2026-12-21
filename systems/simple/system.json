@@ -9,8 +9,8 @@
     "en": "Free-form sheet: the GM defines the fields for each campaign."
   },
   "author": "VTT RPG",
-  "version": "1.1.0",
-  "minPlatformVersion": "0.4.0",
+  "version": "1.2.0",
+  "minPlatformVersion": "0.5.0",
   "license": "MIT",
   "customizableFields": true,
   "fields": [
@@ -59,11 +59,131 @@
       "defaultLink": true,
       "defaultOwnership": "limited",
       "playerCreatable": true,
-      "tokenVision": { "enabled": true }
+      "tokenVision": {
+        "enabled": true
+      },
+      "damage": "sofrer_dano",
+      "healing": "receber_cura"
     },
     {
       "id": "npc",
-      "label": "NPC"
+      "label": "NPC",
+      "damage": "sofrer_dano",
+      "healing": "receber_cura"
+    }
+  ],
+  "actions": [
+    {
+      "id": "sofrer_dano",
+      "label": {
+        "pt-BR": "Sofrer dano",
+        "en": "Take damage"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "sub",
+          "value": "_amount",
+          "min": "0"
+        }
+      ]
+    },
+    {
+      "id": "receber_cura",
+      "label": {
+        "pt-BR": "Receber cura",
+        "en": "Heal"
+      },
+      "steps": [
+        {
+          "type": "modify",
+          "path": "pv.value",
+          "op": "add",
+          "value": "_amount",
+          "max": "pv.max"
+        }
+      ]
+    }
+  ],
+  "combat": {
+    "initiative": "1d20"
+  },
+  "conditions": [
+    {
+      "id": "ferido",
+      "label": {
+        "pt-BR": "Ferido",
+        "en": "Wounded"
+      },
+      "icon": "🩸"
+    },
+    {
+      "id": "atordoado",
+      "label": {
+        "pt-BR": "Atordoado",
+        "en": "Stunned"
+      },
+      "icon": "💫"
+    },
+    {
+      "id": "caido",
+      "label": {
+        "pt-BR": "Caído",
+        "en": "Prone"
+      },
+      "icon": "🛌"
+    },
+    {
+      "id": "envenenado",
+      "label": {
+        "pt-BR": "Envenenado",
+        "en": "Poisoned"
+      },
+      "icon": "🤢"
+    },
+    {
+      "id": "cego",
+      "label": {
+        "pt-BR": "Cego",
+        "en": "Blinded"
+      },
+      "icon": "🙈"
+    },
+    {
+      "id": "invisivel",
+      "label": {
+        "pt-BR": "Invisível",
+        "en": "Invisible"
+      },
+      "icon": "👻"
+    },
+    {
+      "id": "inconsciente",
+      "label": {
+        "pt-BR": "Inconsciente",
+        "en": "Unconscious"
+      },
+      "icon": "💤"
+    },
+    {
+      "id": "marcado",
+      "label": {
+        "pt-BR": "Marcado",
+        "en": "Marked"
+      },
+      "icon": "🎯"
+    }
+  ],
+  "itemTypes": [
+    {
+      "id": "item",
+      "label": {
+        "pt-BR": "Item",
+        "en": "Item"
+      },
+      "icon": "🎒",
+      "stackable": true
     }
   ]
 }

@@ -94,6 +94,7 @@ const edit = ref({
   lightColor: '#ffd27f',
   displayName: 'always' as TokenDisplay,
   displayBars: 'always' as TokenDisplay,
+  displayEffects: 'always' as TokenDisplay,
 });
 const units = computed(() => table.scene?.gridUnits ?? '');
 watch(
@@ -111,6 +112,7 @@ watch(
       lightColor: tok.light?.color ?? '#ffd27f',
       displayName: tok.displayName,
       displayBars: tok.displayBars,
+      displayEffects: tok.displayEffects,
       name: tok.name,
       color: tok.color,
       size: tok.width,
@@ -156,6 +158,7 @@ function save(): Promise<void> {
         : null,
       displayName: e.displayName,
       displayBars: e.displayBars,
+      displayEffects: e.displayEffects,
     }),
   );
 }
@@ -354,6 +357,14 @@ function openSheet(): void {
             <label>
               {{ t('game.tokens.displayBars') }}
               <select v-model="edit.displayBars">
+                <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
+                  {{ t(`game.tokens.displays.${d}`) }}
+                </option>
+              </select>
+            </label>
+            <label>
+              {{ t('game.tokens.displayEffects') }}
+              <select v-model="edit.displayEffects">
                 <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
                   {{ t(`game.tokens.displays.${d}`) }}
                 </option>

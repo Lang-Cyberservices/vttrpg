@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { CampaignRole } from './roles.js';
 import type { RollResult } from '@vttrpg/dice';
 import type { ActorDto } from './actors.js';
+import type { CombatDto, TokenEffectDto } from './combat.js';
 import type { SystemStateDto } from './systems.js';
 import { FieldKeySchema, type SheetView } from './sheet.js';
 import {
@@ -142,6 +143,10 @@ export interface TokenDto {
   /** Quem vê nome e barras (RN-075). */
   displayName: TokenDisplay;
   displayBars: TokenDisplay;
+  /** Quem vê as condições no token (RN-075). */
+  displayEffects: TokenDisplay;
+  /** Condições e efeitos visíveis para quem recebe. */
+  effects: TokenEffectDto[];
   /** Algum jogador controla o token (fonte de visão do grupo). */
   party: boolean;
   /**
@@ -171,6 +176,7 @@ export const TokenFieldsSchema = z.object({
   light: TokenLightSchema,
   displayName: z.enum(TOKEN_DISPLAYS),
   displayBars: z.enum(TOKEN_DISPLAYS),
+  displayEffects: z.enum(TOKEN_DISPLAYS),
 });
 
 export const CreateTokenSchema = TokenFieldsSchema.partial({
@@ -190,6 +196,7 @@ export const CreateTokenSchema = TokenFieldsSchema.partial({
   light: true,
   displayName: true,
   displayBars: true,
+  displayEffects: true,
 }).extend({ sceneId: Id });
 export type CreateTokenInput = z.input<typeof CreateTokenSchema>;
 
@@ -297,6 +304,8 @@ export interface SceneStateDto {
   tokens: TokenDto[];
   walls: WallDto[];
   lights: LightDto[];
+  /** Combate da cena, se houver (RN-060). */
+  combat: CombatDto | null;
 }
 
 // ---------- Acks ----------
@@ -336,6 +345,8 @@ export interface ServerToClientEvents {
   /** O ator foi apagado ou você deixou de poder vê-lo. */
   'actor:removed': (p: { actorId: number }) => void;
   'system:updated': (p: { system: SystemStateDto }) => void;
+  /** Estado completo do combate da cena; null = encerrado. */
+  'combat:updated': (p: { sceneId: number; combat: CombatDto | null }) => void;
   ping: (p: { sceneId: number; x: number; y: number; userId: number; color: string }) => void;
   ruler: (p: {
     sceneId: number;

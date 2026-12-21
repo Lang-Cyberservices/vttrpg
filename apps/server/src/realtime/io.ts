@@ -16,6 +16,9 @@ import { registerTokenHandlers } from './token-handlers.js';
 import { registerActionHandlers } from './action-handlers.js';
 import { registerActorHandlers } from './actor-handlers.js';
 import { registerGeometryHandlers } from './geometry-handlers.js';
+import { registerCombatHandlers } from './combat-handlers.js';
+import { registerInventoryHandlers } from './inventory-handlers.js';
+import { startEffectSweeper } from './effect-sweeper.js';
 import { emitSceneVisibility, emitSystemUpdated } from './emit.js';
 import { rooms, type IoServer } from './types.js';
 
@@ -105,10 +108,14 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
     registerGeometryHandlers(kit, socket);
     registerActorHandlers(kit, socket);
     registerActionHandlers(kit, socket);
+    registerCombatHandlers(kit, socket);
+    registerInventoryHandlers(kit, socket);
     registerChatHandlers(kit, socket);
   });
 
+  const stopSweeper = startEffectSweeper(kit);
   app.addHook('onClose', async () => {
+    stopSweeper();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     pub.disconnect();
     sub.disconnect();
