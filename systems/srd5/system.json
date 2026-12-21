@@ -9,7 +9,7 @@
     "en": "Abilities, skills, saves, HP and hit dice from the SRD 5.1. Sample system with a sheet layout and actions."
   },
   "author": "VTT RPG (conteúdo: Wizards of the Coast, SRD 5.1)",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "minPlatformVersion": "0.5.0",
   "license": "CC-BY-4.0",
   "attribution": "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
@@ -996,6 +996,87 @@
       },
       "type": "text",
       "default": "2d4+2"
+    },
+    {
+      "key": "mod_conj",
+      "label": {
+        "pt-BR": "Modificador de conjuração",
+        "en": "Spellcasting modifier"
+      },
+      "type": "number",
+      "default": 0
+    },
+    {
+      "key": "ataque_magia",
+      "label": {
+        "pt-BR": "Ataque mágico",
+        "en": "Spell attack"
+      },
+      "type": "number",
+      "formula": "prof + mod_conj"
+    },
+    {
+      "key": "cd_magia",
+      "label": {
+        "pt-BR": "CD de magia",
+        "en": "Spell save DC"
+      },
+      "type": "number",
+      "formula": "8 + prof + mod_conj"
+    },
+    {
+      "key": "circulo",
+      "label": {
+        "pt-BR": "Círculo",
+        "en": "Level"
+      },
+      "type": "number",
+      "default": 0
+    },
+    {
+      "key": "escola",
+      "label": {
+        "pt-BR": "Escola",
+        "en": "School"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "alcance",
+      "label": {
+        "pt-BR": "Alcance",
+        "en": "Range"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "resistencia",
+      "label": {
+        "pt-BR": "Teste de resistência",
+        "en": "Saving throw"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "descricao",
+      "label": {
+        "pt-BR": "Descrição",
+        "en": "Description"
+      },
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "soma_conj",
+      "label": {
+        "pt-BR": "Soma o mod. de conjuração (1 = sim)",
+        "en": "Adds spellcasting mod (1 = yes)"
+      },
+      "type": "number",
+      "default": 0
     }
   ],
   "actorTypes": [
@@ -1087,7 +1168,10 @@
         "dados_vida",
         "dado_vida",
         "tracos",
-        "notas"
+        "notas",
+        "mod_conj",
+        "ataque_magia",
+        "cd_magia"
       ],
       "sheet": {
         "tabs": [
@@ -1183,6 +1267,21 @@
                   {
                     "action": "descanso_longo"
                   }
+                ]
+              },
+              {
+                "label": {
+                  "pt-BR": "Magia",
+                  "en": "Spellcasting"
+                },
+                "columns": 3,
+                "entries": [
+                  "mod_conj",
+                  {
+                    "field": "ataque_magia",
+                    "roll": "magia_teste_ataque"
+                  },
+                  "cd_magia"
                 ]
               }
             ]
@@ -1463,7 +1562,10 @@
                     "field": "ataque_npc",
                     "roll": "teste_npc"
                   },
-                  "dano_npc"
+                  {
+                    "field": "dano_npc",
+                    "roll": "dano_npc_rolar"
+                  }
                 ]
               }
             ]
@@ -1568,6 +1670,38 @@
       "icon": "🎒",
       "fields": ["peso"],
       "stackable": true
+    },
+    {
+      "id": "magia",
+      "label": {
+        "pt-BR": "Magia",
+        "en": "Spell"
+      },
+      "icon": "✨",
+      "fields": ["circulo", "escola", "alcance", "dano", "soma_conj", "resistencia", "descricao"],
+      "actorTypes": ["pc"],
+      "actions": ["magia_conjurar", "magia_ataque", "magia_dano"]
+    },
+    {
+      "id": "habilidade",
+      "label": {
+        "pt-BR": "Habilidade",
+        "en": "Feature"
+      },
+      "icon": "⭐",
+      "fields": ["descricao"],
+      "actions": ["habilidade_usar"]
+    },
+    {
+      "id": "ataque_criatura",
+      "label": {
+        "pt-BR": "Ataque de criatura",
+        "en": "Creature attack"
+      },
+      "icon": "🗡️",
+      "fields": ["bonus_ataque", "dano", "alcance", "descricao"],
+      "actorTypes": ["npc"],
+      "actions": ["ataque_criatura_ataque", "ataque_criatura_dano"]
     }
   ],
   "actions": [
@@ -2253,6 +2387,140 @@
           "op": "add",
           "value": "_amount",
           "max": "pv_npc.max"
+        }
+      ]
+    },
+    {
+      "id": "magia_teste_ataque",
+      "label": {
+        "pt-BR": "Ataque mágico",
+        "en": "Spell attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @ataque_magia",
+          "label": {
+            "pt-BR": "Ataque mágico",
+            "en": "Spell attack"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dano_npc_rolar",
+      "label": {
+        "pt-BR": "Dano",
+        "en": "Damage"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "@dano_npc",
+          "label": {
+            "pt-BR": "Dano",
+            "en": "Damage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "magia_conjurar",
+      "label": {
+        "pt-BR": "Conjurar",
+        "en": "Cast"
+      },
+      "steps": [
+        {
+          "type": "message",
+          "text": {
+            "pt-BR": "{name} conjura {item} (CD {cd_magia}).",
+            "en": "{name} casts {item} (DC {cd_magia})."
+          }
+        }
+      ]
+    },
+    {
+      "id": "magia_ataque",
+      "label": {
+        "pt-BR": "Ataque",
+        "en": "Attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @ataque_magia",
+          "label": {
+            "pt-BR": "Ataque mágico",
+            "en": "Spell attack"
+          }
+        }
+      ]
+    },
+    {
+      "id": "magia_dano",
+      "label": {
+        "pt-BR": "Efeito",
+        "en": "Effect"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "@_item.dano + @_item.soma_conj * @mod_conj",
+          "label": {
+            "pt-BR": "Efeito",
+            "en": "Effect"
+          }
+        }
+      ]
+    },
+    {
+      "id": "habilidade_usar",
+      "label": {
+        "pt-BR": "Usar",
+        "en": "Use"
+      },
+      "steps": [
+        {
+          "type": "message",
+          "text": {
+            "pt-BR": "{name} usa {item}.",
+            "en": "{name} uses {item}."
+          }
+        }
+      ]
+    },
+    {
+      "id": "ataque_criatura_ataque",
+      "label": {
+        "pt-BR": "Atacar",
+        "en": "Attack"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "1d20 + @_item.bonus_ataque",
+          "label": {
+            "pt-BR": "Ataque",
+            "en": "Attack"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ataque_criatura_dano",
+      "label": {
+        "pt-BR": "Dano",
+        "en": "Damage"
+      },
+      "steps": [
+        {
+          "type": "roll",
+          "formula": "@_item.dano",
+          "label": {
+            "pt-BR": "Dano",
+            "en": "Damage"
+          }
         }
       ]
     }

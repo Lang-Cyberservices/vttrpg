@@ -1053,6 +1053,8 @@ export const useTableStore = defineStore('table', () => {
   }
 
   return {
+    socket,
+    request,
     connected,
     error,
     notice,

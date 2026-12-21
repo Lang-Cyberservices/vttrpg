@@ -57,6 +57,19 @@ A ficha guarda só valores **base**. O valor que se vê é calculado no servidor
 
 Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são funções puras (`apps/server/src/services/combat.ts`). Os efeitos em rodadas e turnos contam só quando o combate passa de uma marca d'água `(rodada, posição)`, para que voltar e avançar não conte duas vezes. Efeitos em segundos têm `expires_at` e são apagados por um varredor periódico (`effect-sweeper.ts`) com `DELETE … WHERE expires_at <= NOW()`, seguro com vários processos. Cada mudança emite `combat:updated` com o estado inteiro, projetado por espectador.
 
+## Conteúdo: compêndios e diário
+
+- **Fontes de compêndio** têm um id único: `pack:<id>` (pacote em disco, só leitura, lido por `PackRegistry` em `apps/server/src/packs/`) ou `compendium:<id>` (tabela `compendiums`, escopo `campaign` ou `user`). `apps/server/src/services/compendium.ts` resolve a fonte, autoriza a leitura e a escrita e importa.
+- **Origem:** atores e itens importados guardam `source = { ref, hash, label, importedAt }`. O hash é sha256 do JSON canônico de `{ name, content }` (`contentHash` em `@vttrpg/shared`); comparar com o hash atual da fonte diz se há atualização. Nada é atualizado sem confirmação.
+- **Diário:** `documents` com `document_shares` (visibilidade `users`), `document_links` (recalculado a cada gravação a partir dos links `vtt:`) e `document_versions` (coalescência de 10 min, teto de 50). `document:changed` é projetado por leitor; quem perde acesso recebe `document:removed`.
+- **Markdown** é renderizado só no cliente (`apps/web/src/game/markdown.ts`): HTML cru escapado, `vtt:` vira link interno ou texto, imagens só da própria API, saída passada pelo DOMPurify.
+
+## Export/import de campanha
+
+- `apps/server/src/transfer/`: `format.ts` (schemas Zod de cada arquivo do zip), `export.ts` (coleta e zip em streaming com `fflate`) e `import.ts` (leitura com limites, verificação e aplicação).
+- O import valida tudo antes de gravar (`checkImport`), grava as imagens, depois cria a campanha nova numa transação, trocando todos os ids; se o banco falhar, as imagens gravadas são apagadas.
+- Participantes não viajam: o arquivo só guarda referências (nome e papel), e a posse vira vazia na campanha nova.
+
 ## Persistência
 
 - MySQL 8.4 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema.

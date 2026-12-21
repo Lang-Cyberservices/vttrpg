@@ -10,7 +10,9 @@ import type {
   SheetValue,
 } from '@vttrpg/shared';
 import { useLocalized } from '../../composables/localized.js';
+import { ENTRY_DRAG_TYPE, useContentStore, type EntryDrag } from '../../stores/content.js';
 import { useTableStore } from '../../stores/table.js';
+import SaveToCompendium from './SaveToCompendium.vue';
 
 /**
  * Inventário de um ator (RN-040..045): equipar num espaço, quantidade,
@@ -21,6 +23,7 @@ const props = defineProps<{ actor: ActorDto; editable: boolean; tokenId?: number
 const { t } = useI18n();
 const L = useLocalized();
 const table = useTableStore();
+const content = useContentStore();
 
 const error = ref('');
 const expanded = ref<number | null>(null);
@@ -96,6 +99,25 @@ function remove(item: ItemDto): void {
   if (confirm(t('common.confirmDelete'))) void run(() => table.deleteItem(item.id));
 }
 
+// Soltar um item arrastado do compêndio (só o mestre importa, RN-082).
+const dropping = ref(false);
+const acceptsDrop = computed(() => canManage.value && table.isGm);
+function onDragOver(ev: DragEvent): void {
+  if (!acceptsDrop.value || !ev.dataTransfer?.types.includes(ENTRY_DRAG_TYPE)) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'copy';
+  dropping.value = true;
+}
+function onDrop(ev: DragEvent): void {
+  dropping.value = false;
+  const raw = ev.dataTransfer?.getData(ENTRY_DRAG_TYPE);
+  if (!raw || !acceptsDrop.value) return;
+  ev.preventDefault();
+  const entry = JSON.parse(raw) as EntryDrag;
+  if (entry.kind !== 'item') return;
+  void run(() => content.importEntries(entry.source, [entry.key], props.actor.id));
+}
+
 /** Ações que dá para usar daqui: no token não vinculado, só as que não gastam o item. */
 function actionsOf(type: ItemTypeView | undefined): ActionDef[] {
   if (!type || !props.editable) return [];
@@ -105,7 +127,13 @@ function actionsOf(type: ItemTypeView | undefined): ActionDef[] {
 </script>
 
 <template>
-  <div class="inventory">
+  <div
+    class="inventory"
+    :class="{ dropping }"
+    @dragover="onDragOver"
+    @dragleave="dropping = false"
+    @drop="onDrop"
+  >
     <p v-if="error" class="status error small" role="alert">{{ error }}</p>
     <p v-if="tokenId" class="muted small">{{ t('game.items.fromTemplate') }}</p>
     <p v-if="!table.system?.itemTypes.length" class="muted small">{{ t('game.items.noTypes') }}</p>
@@ -194,6 +222,7 @@ function actionsOf(type: ItemTypeView | undefined): ActionDef[] {
               />
             </label>
           </template>
+          <SaveToCompendium v-if="canManage" :item-id="item.id" />
           <button v-if="canManage" type="button" class="danger small" @click="remove(item)">
             {{ t('game.items.delete') }}
           </button>
@@ -220,6 +249,11 @@ function actionsOf(type: ItemTypeView | undefined): ActionDef[] {
 </template>
 
 <style scoped>
+.inventory.dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
 .inventory {
   display: grid;
   gap: 0.5rem;

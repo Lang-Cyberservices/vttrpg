@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { AMBIENTS, MAX_FLOORS, type FloorDto, type SceneVision } from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
 import { useTableStore } from '../../stores/table.js';
+import LinkedNotes from './LinkedNotes.vue';
 
 const props = defineProps<{ campaignId: number }>();
 const { t } = useI18n();
@@ -452,6 +453,7 @@ function removeScene(id: number): void {
           <button type="submit" :disabled="table.readOnly">{{ t('common.save') }}</button>
         </form>
       </details>
+      <LinkedNotes :id="table.scene.id" type="scene" :name="table.scene.name" />
     </template>
   </div>
 </template>

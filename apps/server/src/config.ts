@@ -9,6 +9,8 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 /** Pasta com os sistemas instalados (um subdiretório com system.json por sistema). */
 const defaultSystemsDir = fileURLToPath(new URL('../../../systems', import.meta.url));
+/** Pasta com os pacotes de conteúdo (um subdiretório com pack.json por pacote). */
+const defaultPacksDir = fileURLToPath(new URL('../../../packs', import.meta.url));
 
 const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
 
@@ -40,6 +42,13 @@ const ConfigSchema = z
     S3_FORCE_PATH_STYLE: bool.default(true),
 
     SYSTEMS_DIR: z.string().default(defaultSystemsDir),
+    PACKS_DIR: z.string().default(defaultPacksDir),
+    /** Tamanho máximo do zip de importação de campanha. */
+    IMPORT_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1024 * 1024)
+      .default(500 * 1024 * 1024),
   })
   .transform((c) => ({ ...c, COOKIE_SECURE: c.COOKIE_SECURE ?? c.NODE_ENV === 'production' }));
 

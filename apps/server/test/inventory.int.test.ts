@@ -205,7 +205,7 @@ describe('inventário e modificadores', () => {
     ).toMatchObject({ ok: false, error: 'bad_request' });
   });
 
-  it('campanha criada com srd5 0.1.1 sobe para 0.1.2 sem confirmação', async () => {
+  it('campanha criada com srd5 0.1.1 sobe para a 0.1.x atual sem confirmação', async () => {
     await server.ctx.db
       .update(campaigns)
       .set({ systemVersion: '0.1.1' })

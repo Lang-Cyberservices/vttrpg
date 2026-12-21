@@ -291,6 +291,7 @@ export function toActorDto(sc: SheetContext, actor: ActorRow, viewer: Viewer): A
     effects: (sc.effects.get(actor.id) ?? [])
       .filter((e) => isGm || !e.hidden)
       .map((e) => toEffectDto(sc, e)),
+    source: isGm ? (actor.source ?? null) : null,
     createdBy: actor.createdBy,
     version: actor.version,
   };

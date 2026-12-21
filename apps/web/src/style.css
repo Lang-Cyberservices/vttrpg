@@ -178,6 +178,12 @@ h1 {
   gap: 0.25rem;
   font-size: 0.9rem;
 }
+.row label.inline-check,
+label.inline-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 .row {
   display: flex;
   gap: 0.5rem;
@@ -279,4 +285,82 @@ button.icon.active {
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+/* Markdown do diário e dos compêndios (saída do renderMarkdown). */
+.markdown {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(h1, h2, h3, h4) {
+  margin: 0.8em 0 0.35em;
+  line-height: 1.25;
+}
+.markdown h1 {
+  font-size: 1.3rem;
+}
+.markdown h2 {
+  font-size: 1.12rem;
+}
+.markdown h3 {
+  font-size: 1rem;
+}
+.markdown :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0.5em 0;
+}
+.markdown :is(ul, ol) {
+  padding-left: 1.3rem;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.7rem;
+  color: var(--muted);
+}
+.markdown code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+}
+.markdown pre {
+  overflow-x: auto;
+  padding: 0.5rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.markdown pre code {
+  background: none;
+  padding: 0;
+}
+.markdown img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+.markdown table {
+  border-collapse: collapse;
+}
+.markdown :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 0.2rem 0.45rem;
+}
+.markdown a {
+  color: var(--accent);
+}
+.markdown .vtt-link {
+  text-decoration: none;
+  border-bottom: 1px dotted var(--accent);
+}
+.markdown .vtt-missing {
+  color: var(--muted);
+}
+
+input[type='file'] {
+  max-width: 100%;
 }

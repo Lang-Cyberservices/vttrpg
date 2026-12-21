@@ -35,4 +35,6 @@ Incluídos:
 
 **Texto em rolagens:** `@campo` de texto em `roll` precisa ser uma expressão de dados sem `@` (`1d6+2`); ela entra entre parênteses.
 
+**Conteúdo pronto:** criaturas, itens, magias e textos ficam em pacotes de conteúdo (`packs/`, formato em `packs/README.md`), que declaram a faixa de versões do sistema que exigem. As entradas de um pacote são conferidas contra os tipos e campos deste manifesto; por isso um tipo de item novo (como `magia` no `srd5` 0.1.3) deve chegar ao sistema antes do pacote que o usa.
+
 Para criar um sistema, copie `simple/` ou `srd5/`, troque o `id` e reinicie o servidor.

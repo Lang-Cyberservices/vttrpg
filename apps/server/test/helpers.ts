@@ -48,7 +48,13 @@ export async function startTestServer(
   await handle.app.listen({ host: '127.0.0.1', port: 0 });
   const address = handle.app.server.address();
   const port = typeof address === 'object' && address ? address.port : 0;
-  return { ...handle, baseUrl: `http://127.0.0.1:${port}`, close: () => handle.app.close() };
+  // Fecha também conexões keep-alive ainda abertas: o teste não espera o timeout delas.
+  const close = async () => {
+    const closing = handle.app.close();
+    handle.app.server.closeAllConnections();
+    await closing;
+  };
+  return { ...handle, baseUrl: `http://127.0.0.1:${port}`, close };
 }
 
 export async function resetDatabase(handle: ServerHandle): Promise<void> {
@@ -87,6 +93,13 @@ export class Client {
     }
     const text = await res.text();
     return { status: res.status, body: text ? (JSON.parse(text) as T) : (undefined as T) };
+  }
+
+  /** Requisição sem interpretar a resposta (downloads binários). */
+  async raw(method: string, path: string, body?: FormData): Promise<Response> {
+    const headers: Record<string, string> = { origin: 'http://localhost:5180' };
+    if (this.cookie) headers.cookie = this.cookie;
+    return fetch(this.baseUrl + path, { method, headers, body });
   }
 
   get = <T = any>(p: string) => this.request<T>('GET', p);
@@ -151,4 +164,27 @@ export function noEvent(socket: Socket, event: string, windowMs = 300): Promise<
     }, windowMs);
     socket.once(event, handler);
   });
+}
+
+/** PNG 2x3 válido para testes de imagem. */
+export const TEST_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEUlEQVR4nGP4z8DwH4QZMBgAoXkL9U3EmgcAAAAASUVORK5CYII=',
+  'base64',
+);
+
+export function imageForm(buffer: Buffer = TEST_PNG, name = 'imagem.png'): FormData {
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: 'image/png' }), name);
+  return form;
+}
+
+/** Atalhos de socket com ack: `ack` devolve a resposta crua, `ok` exige sucesso. */
+export type AckResult<T> = { ok: true; data: T } | { ok: false; error: string; message: string };
+export async function ack<T = any>(s: Socket, event: string, payload: unknown = {}) {
+  return (await s.timeout(5000).emitWithAck(event, payload)) as AckResult<T>;
+}
+export async function ok<T = any>(s: Socket, event: string, payload: unknown = {}): Promise<T> {
+  const res = await ack<T>(s, event, payload);
+  if (!res.ok) throw new Error(`${event} falhou: ${res.error} ${res.message}`);
+  return res.data;
 }

@@ -13,3 +13,4 @@ coverage/
 !.vscode/extensions.json
 playwright-report/
 test-results/
+backups/

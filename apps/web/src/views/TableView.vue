@@ -14,21 +14,36 @@ import ActorSheet from '../components/table/ActorSheet.vue';
 import ActorsPanel from '../components/table/ActorsPanel.vue';
 import ChatPanel from '../components/table/ChatPanel.vue';
 import CombatTracker from '../components/table/CombatTracker.vue';
+import CompendiumPanel from '../components/table/CompendiumPanel.vue';
+import DocumentWindow from '../components/table/DocumentWindow.vue';
+import JournalPanel from '../components/table/JournalPanel.vue';
 import MapPanel from '../components/table/MapPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
 import TokensPanel from '../components/table/TokensPanel.vue';
 import { MapRenderer, type Tool } from '../game/MapRenderer.js';
 import type { VisionState } from '../game/VisionRenderer.js';
+import { ENTRY_DRAG_TYPE, useContentStore, type EntryDrag } from '../stores/content.js';
 import { useTableStore } from '../stores/table.js';
 
 const props = defineProps<{ id: number }>();
 const { t } = useI18n();
 const table = useTableStore();
+const content = useContentStore();
 
 const host = ref<HTMLDivElement | null>(null);
 const tool = ref<Tool>('select');
-type Tab = 'chat' | 'actors' | 'scenes' | 'map' | 'tokens' | 'players';
+type Tab = 'chat' | 'actors' | 'scenes' | 'map' | 'tokens' | 'journal' | 'compendium' | 'players';
+const TAB_ICONS: Record<Tab, string> = {
+  chat: '💬',
+  actors: '👤',
+  scenes: '🗺️',
+  map: '🧱',
+  tokens: '♟️',
+  journal: '📜',
+  compendium: '📚',
+  players: '👥',
+};
 const tab = ref<Tab>('chat');
 let renderer: MapRenderer | null = null;
 const cleanups: (() => void)[] = [];
@@ -55,9 +70,9 @@ const tools = computed(() => {
 });
 
 const tabs = computed(() =>
-  (['chat', 'actors', 'scenes', 'map', 'tokens', 'players'] as const).filter(
-    (x) => (x !== 'scenes' && x !== 'map') || table.isGm,
-  ),
+  (
+    ['chat', 'actors', 'scenes', 'map', 'tokens', 'journal', 'compendium', 'players'] as const
+  ).filter((x) => (x !== 'scenes' && x !== 'map') || table.isGm),
 );
 
 // ---------- Visão (RN-073) ----------
@@ -286,6 +301,23 @@ function centerView(): void {
   renderer?.centerView();
 }
 
+// Arrastar uma ficha do compêndio para o mapa (critério do M6).
+const canDropEntry = computed(() => table.isGm && !!table.scene && !table.readOnly);
+function onStageDragOver(ev: DragEvent): void {
+  if (!canDropEntry.value || !ev.dataTransfer?.types.includes(ENTRY_DRAG_TYPE)) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'copy';
+}
+function onStageDrop(ev: DragEvent): void {
+  const raw = ev.dataTransfer?.getData(ENTRY_DRAG_TYPE);
+  if (!raw || !canDropEntry.value || !renderer) return;
+  ev.preventDefault();
+  const entry = JSON.parse(raw) as EntryDrag;
+  if (entry.kind !== 'actor') return;
+  const at = renderer.clientToWorld(ev.clientX, ev.clientY);
+  void content.placeEntry(entry.source, entry.key, at).catch((e: Error) => table.flash(e.message));
+}
+
 function viewCenter() {
   return renderer?.viewCenter() ?? { x: 0, y: 0 };
 }
@@ -293,7 +325,7 @@ function viewCenter() {
 
 <template>
   <div class="table">
-    <div class="stage">
+    <div class="stage" @dragover="onStageDragOver" @drop="onStageDrop">
       <div ref="host" class="canvas-host" />
 
       <div class="toolbar" role="toolbar">
@@ -378,6 +410,13 @@ function viewCenter() {
         :offset="i % 8"
       />
 
+      <DocumentWindow
+        v-for="(docId, i) in content.openDocs"
+        :id="docId"
+        :key="`doc-${docId}`"
+        :offset="i % 8"
+      />
+
       <p v-if="table.campaign && !table.scene" class="empty-scene">
         {{ table.isGm ? t('game.noSceneGm') : t('game.noScene') }}
       </p>
@@ -396,17 +435,22 @@ function viewCenter() {
           role="tab"
           :aria-selected="tab === x"
           :class="{ active: tab === x }"
+          :title="t(`game.tabs.${x}`)"
+          :aria-label="t(`game.tabs.${x}`)"
           @click="tab = x"
         >
-          {{ t(`game.tabs.${x}`) }}
+          <span aria-hidden="true">{{ TAB_ICONS[x] }}</span>
         </button>
       </nav>
+      <h2 class="panel-title">{{ t(`game.tabs.${tab}`) }}</h2>
       <div class="panel">
         <ChatPanel v-show="tab === 'chat'" />
         <ActorsPanel v-if="tab === 'actors'" :campaign-id="id" :view-center="viewCenter" />
         <ScenesPanel v-if="tab === 'scenes' && table.isGm" :campaign-id="id" />
         <MapPanel v-if="tab === 'map' && table.isGm" @tool="pickTool" />
         <TokensPanel v-if="tab === 'tokens'" :campaign-id="id" :view-center="viewCenter" />
+        <JournalPanel v-if="tab === 'journal'" />
+        <CompendiumPanel v-show="tab === 'compendium'" :view-center="viewCenter" />
         <PeoplePanel v-if="tab === 'players'" />
       </div>
     </aside>
@@ -524,11 +568,16 @@ function viewCenter() {
   display: flex;
   border-bottom: 1px solid var(--border);
 }
+.panel-title {
+  margin: 0;
+  padding: 0.45rem 0.9rem 0;
+  font-size: 0.95rem;
+}
 .tabs button {
   flex: 1;
   min-width: 0;
-  padding-inline: 0.2rem;
-  font-size: 0.85rem;
+  padding: 0.4rem 0.1rem;
+  font-size: 1.05rem;
   overflow: hidden;
   text-overflow: ellipsis;
   background: none;

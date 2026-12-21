@@ -38,6 +38,25 @@ test-infra: .env ## Sobe o que os testes de integração usam (MySQL, Redis, Min
 db-shell: ## Abre o cliente mysql como root no banco vttrpg
 	$(COMPOSE) exec mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) vttrpg
 
+.PHONY: backup
+backup: ## Backup do ambiente de dev (banco + assets do MinIO) em backups/<data>/
+	@set -euo pipefail; dir="backups/$$(date +%Y%m%d-%H%M%S)"; mkdir -p "$$dir/assets"; \
+	$(COMPOSE) exec -T mysql mysqldump -uroot -p$(MYSQL_ROOT_PASSWORD) --single-transaction --routines --triggers vttrpg > "$$dir/db.sql"; \
+	$(COMPOSE) run --rm -T -v "$$PWD/$$dir/assets:/backup" --entrypoint sh minio-init -c \
+		'mc alias set local http://minio:9000 vttrpg vttrpg-dev-secret >/dev/null && mc mirror --quiet local/vttrpg-assets /backup'; \
+	echo "Backup em $$dir"
+
+.PHONY: restore
+restore: ## Restaura um backup de dev (ex.: make restore dir=backups/20261221-120000); substitui o banco atual
+	@test -n "$(dir)" -a -f "$(dir)/db.sql" || { echo "Use: make restore dir=backups/<data>"; exit 1; }
+	@read -p "Isto substitui o banco 'vttrpg' e os assets de dev. Digite 'sim' para continuar: " ans; \
+		[ "$$ans" = "sim" ] || { echo "Cancelado."; exit 1; }
+	$(COMPOSE) exec -T mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) -e 'DROP DATABASE IF EXISTS vttrpg; CREATE DATABASE vttrpg'
+	$(COMPOSE) exec -T mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) vttrpg < "$(dir)/db.sql"
+	$(COMPOSE) run --rm -T -v "$$PWD/$(dir)/assets:/backup:ro" --entrypoint sh minio-init -c \
+		'mc alias set local http://minio:9000 vttrpg vttrpg-dev-secret >/dev/null && mc mirror --quiet --overwrite /backup local/vttrpg-assets'
+	$(MAKE) migrate
+
 .PHONY: db-reset
 db-reset: ## APAGA o volume do MySQL e recria do zero (pede confirmação)
 	@read -p "Isso apaga TODOS os dados do MySQL de dev. Digite 'sim' para continuar: " ans; \

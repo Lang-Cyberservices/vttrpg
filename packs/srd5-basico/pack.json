@@ -1,0 +1,1087 @@
+{
+  "id": "srd5-basico",
+  "name": {
+    "pt-BR": "SRD 5.1 básico",
+    "en": "SRD 5.1 basics"
+  },
+  "description": {
+    "pt-BR": "12 criaturas, 24 itens e 14 magias do SRD 5.1.",
+    "en": "12 creatures, 24 items and 14 spells from the SRD 5.1."
+  },
+  "version": "1.0.0",
+  "minPlatformVersion": "0.6.0",
+  "license": "CC-BY-4.0",
+  "attribution": "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+  "authors": ["VTT RPG (conteúdo: Wizards of the Coast, SRD 5.1)"],
+  "system": {
+    "id": "srd5",
+    "version": ">=0.1.3 <1.0.0"
+  },
+  "dependencies": [],
+  "entries": [
+    {
+      "key": "sobre",
+      "name": "Sobre este pacote",
+      "kind": "document",
+      "content": "# SRD 5.1 básico\n\nAmostra de criaturas, itens e magias para o sistema **SRD 5.1 (recorte)**: só números e termos de jogo, sem texto descritivo de livro e sem arte.\n\n- Distâncias em metros (1,5 m por quadrado) e pesos em quilos.\n- Nível de desafio fracionário em decimal (1/4 = 0,25).\n- Magias que somam o modificador de conjuração têm \"Soma o mod.\" igual a 1.\n\n## Atribuição\n\nThis work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.\n"
+    },
+    {
+      "key": "goblin",
+      "name": "Goblin",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.25,
+        "prof_npc": 2,
+        "ca": 15,
+        "deslocamento": 9,
+        "pv_npc.value": 7,
+        "pv_npc.max": 7,
+        "for": 8,
+        "des": 14,
+        "con": 10,
+        "int": 10,
+        "sab": 8,
+        "car": 8,
+        "ataque_npc": 4,
+        "dano_npc": "1d6+2",
+        "tracos": "Fuga ágil: Desengajar ou Esconder como ação bônus. Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Cimitarra",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d6+2",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Arco curto",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d6+2",
+            "alcance": "24/96 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "kobold",
+      "name": "Kobold",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.125,
+        "prof_npc": 2,
+        "ca": 12,
+        "deslocamento": 9,
+        "pv_npc.value": 5,
+        "pv_npc.max": 5,
+        "for": 7,
+        "des": 15,
+        "con": 9,
+        "int": 8,
+        "sab": 7,
+        "car": 8,
+        "ataque_npc": 4,
+        "dano_npc": "1d4+2",
+        "tracos": "Sensibilidade à luz solar. Táticas de matilha: vantagem com um aliado a 1,5 m do alvo. Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Adaga",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d4+2",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Funda",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d4+2",
+            "alcance": "9/36 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "orc",
+      "name": "Orc",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.5,
+        "prof_npc": 2,
+        "ca": 13,
+        "deslocamento": 9,
+        "pv_npc.value": 15,
+        "pv_npc.max": 15,
+        "for": 16,
+        "des": 12,
+        "con": 16,
+        "int": 7,
+        "sab": 11,
+        "car": 10,
+        "ataque_npc": 5,
+        "dano_npc": "1d12+3",
+        "tracos": "Agressivo: ação bônus para mover até o deslocamento em direção a um inimigo visível. Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Machado grande",
+          "data": {
+            "bonus_ataque": 5,
+            "dano": "1d12+3",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Azagaia",
+          "data": {
+            "bonus_ataque": 5,
+            "dano": "1d6+3",
+            "alcance": "1,5 m ou 9/36 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "lobo",
+      "name": "Lobo",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.25,
+        "prof_npc": 2,
+        "ca": 13,
+        "deslocamento": 12,
+        "pv_npc.value": 11,
+        "pv_npc.max": 11,
+        "for": 12,
+        "des": 15,
+        "con": 12,
+        "int": 3,
+        "sab": 12,
+        "car": 6,
+        "ataque_npc": 4,
+        "dano_npc": "2d4+2",
+        "tracos": "Audição e olfato aguçados. Táticas de matilha."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Mordida",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "2d4+2",
+            "alcance": "1,5 m",
+            "descricao": "Alvo: teste de FOR CD 11 ou fica caído."
+          }
+        }
+      ]
+    },
+    {
+      "key": "esqueleto",
+      "name": "Esqueleto",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.25,
+        "prof_npc": 2,
+        "ca": 13,
+        "deslocamento": 9,
+        "pv_npc.value": 13,
+        "pv_npc.max": 13,
+        "for": 10,
+        "des": 14,
+        "con": 15,
+        "int": 6,
+        "sab": 8,
+        "car": 5,
+        "ataque_npc": 4,
+        "dano_npc": "1d6+2",
+        "tracos": "Vulnerável a contundente. Imune a veneno e exaustão. Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Espada curta",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d6+2",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Arco curto",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d6+2",
+            "alcance": "24/96 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "zumbi",
+      "name": "Zumbi",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.25,
+        "prof_npc": 2,
+        "ca": 8,
+        "deslocamento": 6,
+        "pv_npc.value": 22,
+        "pv_npc.max": 22,
+        "for": 13,
+        "des": 6,
+        "con": 16,
+        "int": 3,
+        "sab": 6,
+        "car": 5,
+        "ataque_npc": 3,
+        "dano_npc": "1d6+1",
+        "tracos": "Fortitude de morto-vivo: ao cair a 0 PV, teste de CON (CD 5 + dano) para ficar com 1 PV, exceto por dano radiante ou crítico."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Pancada",
+          "data": {
+            "bonus_ataque": 3,
+            "dano": "1d6+1",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "bandido",
+      "name": "Bandido",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.125,
+        "prof_npc": 2,
+        "ca": 12,
+        "deslocamento": 9,
+        "pv_npc.value": 11,
+        "pv_npc.max": 11,
+        "for": 11,
+        "des": 12,
+        "con": 12,
+        "int": 10,
+        "sab": 10,
+        "car": 10,
+        "ataque_npc": 3,
+        "dano_npc": "1d6+1",
+        "tracos": ""
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Cimitarra",
+          "data": {
+            "bonus_ataque": 3,
+            "dano": "1d6+1",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Besta leve",
+          "data": {
+            "bonus_ataque": 3,
+            "dano": "1d8+1",
+            "alcance": "24/96 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "gnoll",
+      "name": "Gnoll",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.5,
+        "prof_npc": 2,
+        "ca": 15,
+        "deslocamento": 9,
+        "pv_npc.value": 22,
+        "pv_npc.max": 22,
+        "for": 14,
+        "des": 12,
+        "con": 11,
+        "int": 6,
+        "sab": 10,
+        "car": 7,
+        "ataque_npc": 4,
+        "dano_npc": "1d6+2",
+        "tracos": "Frenesi: ao reduzir uma criatura a 0 PV, ação bônus para mover metade do deslocamento e morder. Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Lança",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d6+2",
+            "alcance": "1,5 m ou 6/18 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Mordida",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d4+2",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Arco longo",
+          "data": {
+            "bonus_ataque": 3,
+            "dano": "1d8+1",
+            "alcance": "45/180 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "rato-gigante",
+      "name": "Rato gigante",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 0.125,
+        "prof_npc": 2,
+        "ca": 12,
+        "deslocamento": 9,
+        "pv_npc.value": 7,
+        "pv_npc.max": 7,
+        "for": 7,
+        "des": 15,
+        "con": 11,
+        "int": 2,
+        "sab": 10,
+        "car": 4,
+        "ataque_npc": 4,
+        "dano_npc": "1d4+2",
+        "tracos": "Olfato aguçado. Táticas de matilha. Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Mordida",
+          "data": {
+            "bonus_ataque": 4,
+            "dano": "1d4+2",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "aranha-gigante",
+      "name": "Aranha gigante",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 1,
+        "prof_npc": 2,
+        "ca": 14,
+        "deslocamento": 9,
+        "pv_npc.value": 26,
+        "pv_npc.max": 26,
+        "for": 14,
+        "des": 16,
+        "con": 12,
+        "int": 2,
+        "sab": 11,
+        "car": 4,
+        "ataque_npc": 5,
+        "dano_npc": "1d8+3",
+        "tracos": "Escalada de aranha. Sentido da teia. Andar na teia. Percepção às cegas 3 m, visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Mordida",
+          "data": {
+            "bonus_ataque": 5,
+            "dano": "1d8+3",
+            "alcance": "1,5 m",
+            "descricao": "Mais 2d8 de veneno (teste de CON CD 11 reduz à metade)."
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Teia (recarga 5–6)",
+          "data": {
+            "bonus_ataque": 5,
+            "dano": "0",
+            "alcance": "9/18 m",
+            "descricao": "Alvo fica impedido; FOR CD 12 para se soltar."
+          }
+        }
+      ]
+    },
+    {
+      "key": "urso-pardo",
+      "name": "Urso-pardo",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 1,
+        "prof_npc": 2,
+        "ca": 11,
+        "deslocamento": 12,
+        "pv_npc.value": 34,
+        "pv_npc.max": 34,
+        "for": 19,
+        "des": 10,
+        "con": 16,
+        "int": 2,
+        "sab": 13,
+        "car": 7,
+        "ataque_npc": 6,
+        "dano_npc": "2d6+4",
+        "tracos": "Olfato aguçado. Ataques múltiplos: uma mordida e uma garra."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Garras",
+          "data": {
+            "bonus_ataque": 6,
+            "dano": "2d6+4",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Mordida",
+          "data": {
+            "bonus_ataque": 6,
+            "dano": "1d8+4",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "ogro",
+      "name": "Ogro",
+      "folder": "Criaturas",
+      "kind": "actor",
+      "type": "npc",
+      "data": {
+        "nd": 2,
+        "prof_npc": 2,
+        "ca": 11,
+        "deslocamento": 12,
+        "pv_npc.value": 59,
+        "pv_npc.max": 59,
+        "for": 19,
+        "des": 8,
+        "con": 16,
+        "int": 5,
+        "sab": 7,
+        "car": 7,
+        "ataque_npc": 6,
+        "dano_npc": "2d8+4",
+        "tracos": "Visão no escuro 18 m."
+      },
+      "items": [
+        {
+          "type": "ataque_criatura",
+          "name": "Clava grande",
+          "data": {
+            "bonus_ataque": 6,
+            "dano": "2d8+4",
+            "alcance": "1,5 m",
+            "descricao": ""
+          }
+        },
+        {
+          "type": "ataque_criatura",
+          "name": "Azagaia",
+          "data": {
+            "bonus_ataque": 6,
+            "dano": "2d6+4",
+            "alcance": "1,5 m ou 9/36 m",
+            "descricao": ""
+          }
+        }
+      ]
+    },
+    {
+      "key": "adaga",
+      "name": "Adaga",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d4",
+        "peso": 0.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "clava",
+      "name": "Clava",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d4",
+        "peso": 1
+      },
+      "quantity": 1
+    },
+    {
+      "key": "maca",
+      "name": "Maça",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d6",
+        "peso": 2
+      },
+      "quantity": 1
+    },
+    {
+      "key": "lanca",
+      "name": "Lança",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d6",
+        "peso": 1.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "machadinha",
+      "name": "Machadinha",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d6",
+        "peso": 1
+      },
+      "quantity": 1
+    },
+    {
+      "key": "espada-curta",
+      "name": "Espada curta",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d6",
+        "peso": 1
+      },
+      "quantity": 1
+    },
+    {
+      "key": "cimitarra",
+      "name": "Cimitarra",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d6",
+        "peso": 1.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "rapieira",
+      "name": "Rapieira",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d8",
+        "peso": 1
+      },
+      "quantity": 1
+    },
+    {
+      "key": "espada-longa",
+      "name": "Espada longa",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d8",
+        "peso": 1.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "machado-grande",
+      "name": "Machado grande",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma",
+      "data": {
+        "dano": "1d12",
+        "peso": 3.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "arco-curto",
+      "name": "Arco curto",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma_distancia",
+      "data": {
+        "dano": "1d6",
+        "peso": 1
+      },
+      "quantity": 1
+    },
+    {
+      "key": "arco-longo",
+      "name": "Arco longo",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma_distancia",
+      "data": {
+        "dano": "1d8",
+        "peso": 1
+      },
+      "quantity": 1
+    },
+    {
+      "key": "besta-leve",
+      "name": "Besta leve",
+      "folder": "Armas",
+      "kind": "item",
+      "type": "arma_distancia",
+      "data": {
+        "dano": "1d8",
+        "peso": 2.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "armadura-couro",
+      "name": "Armadura de couro",
+      "folder": "Armaduras",
+      "kind": "item",
+      "type": "armadura",
+      "data": {
+        "ca_base": 11,
+        "des_max": 99,
+        "peso": 5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "couro-batido",
+      "name": "Couro batido",
+      "folder": "Armaduras",
+      "kind": "item",
+      "type": "armadura",
+      "data": {
+        "ca_base": 12,
+        "des_max": 99,
+        "peso": 6.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "camisao-malha",
+      "name": "Camisão de malha",
+      "folder": "Armaduras",
+      "kind": "item",
+      "type": "armadura",
+      "data": {
+        "ca_base": 13,
+        "des_max": 2,
+        "peso": 10
+      },
+      "quantity": 1
+    },
+    {
+      "key": "cota-malha",
+      "name": "Cota de malha",
+      "folder": "Armaduras",
+      "kind": "item",
+      "type": "armadura",
+      "data": {
+        "ca_base": 16,
+        "des_max": 0,
+        "peso": 27.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "escudo",
+      "name": "Escudo",
+      "folder": "Armaduras",
+      "kind": "item",
+      "type": "escudo",
+      "data": {
+        "bonus_ca": 2,
+        "peso": 3
+      },
+      "quantity": 1
+    },
+    {
+      "key": "pocao-cura",
+      "name": "Poção de cura",
+      "folder": "Poções",
+      "kind": "item",
+      "type": "pocao",
+      "data": {
+        "cura": "2d4+2",
+        "peso": 0.25
+      },
+      "quantity": 1
+    },
+    {
+      "key": "pocao-cura-maior",
+      "name": "Poção de cura maior",
+      "folder": "Poções",
+      "kind": "item",
+      "type": "pocao",
+      "data": {
+        "cura": "4d4+4",
+        "peso": 0.25
+      },
+      "quantity": 1
+    },
+    {
+      "key": "corda",
+      "name": "Corda de cânhamo (15 m)",
+      "folder": "Equipamento",
+      "kind": "item",
+      "type": "equipamento",
+      "data": {
+        "peso": 5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "tocha",
+      "name": "Tocha",
+      "folder": "Equipamento",
+      "kind": "item",
+      "type": "equipamento",
+      "data": {
+        "peso": 0.5
+      },
+      "quantity": 5
+    },
+    {
+      "key": "racao",
+      "name": "Ração (1 dia)",
+      "folder": "Equipamento",
+      "kind": "item",
+      "type": "equipamento",
+      "data": {
+        "peso": 1
+      },
+      "quantity": 5
+    },
+    {
+      "key": "saco-dormir",
+      "name": "Saco de dormir",
+      "folder": "Equipamento",
+      "kind": "item",
+      "type": "equipamento",
+      "data": {
+        "peso": 3.5
+      },
+      "quantity": 1
+    },
+    {
+      "key": "raio-de-fogo",
+      "name": "Raio de fogo",
+      "folder": "Magias/Truques",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 0,
+        "escola": "Evocação",
+        "alcance": "36 m",
+        "dano": "1d10",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Ataque mágico à distância; dano de fogo."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "rajada-mistica",
+      "name": "Rajada mística",
+      "folder": "Magias/Truques",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 0,
+        "escola": "Evocação",
+        "alcance": "36 m",
+        "dano": "1d10",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Ataque mágico à distância; dano de energia."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "toque-chocante",
+      "name": "Toque chocante",
+      "folder": "Magias/Truques",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 0,
+        "escola": "Evocação",
+        "alcance": "Toque",
+        "dano": "1d8",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Ataque mágico corpo a corpo; dano elétrico; o alvo não pode fazer reações."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "raio-de-gelo",
+      "name": "Raio de gelo",
+      "folder": "Magias/Truques",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 0,
+        "escola": "Evocação",
+        "alcance": "18 m",
+        "dano": "1d8",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Ataque mágico à distância; dano de frio; deslocamento −3 m até o seu próximo turno."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "misseis-magicos",
+      "name": "Mísseis mágicos",
+      "folder": "Magias/1º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 1,
+        "escola": "Evocação",
+        "alcance": "36 m",
+        "dano": "3d4+3",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Três dardos que acertam sempre; dano de energia."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "curar-ferimentos",
+      "name": "Curar ferimentos",
+      "folder": "Magias/1º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 1,
+        "escola": "Evocação",
+        "alcance": "Toque",
+        "dano": "1d8",
+        "soma_conj": 1,
+        "resistencia": "",
+        "descricao": "Cura 1d8 + modificador de conjuração."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "palavra-curativa",
+      "name": "Palavra curativa",
+      "folder": "Magias/1º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 1,
+        "escola": "Evocação",
+        "alcance": "18 m",
+        "dano": "1d4",
+        "soma_conj": 1,
+        "resistencia": "",
+        "descricao": "Ação bônus; cura 1d4 + modificador de conjuração."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "sono",
+      "name": "Sono",
+      "folder": "Magias/1º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 1,
+        "escola": "Encantamento",
+        "alcance": "27 m",
+        "dano": "5d8",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Afeta criaturas num raio de 6 m somando até o total rolado de PV, das de menos PV para as de mais."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "onda-trovejante",
+      "name": "Onda trovejante",
+      "folder": "Magias/1º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 1,
+        "escola": "Evocação",
+        "alcance": "Cubo de 4,5 m",
+        "dano": "2d8",
+        "soma_conj": 0,
+        "resistencia": "CON",
+        "descricao": "Dano trovejante e empurra 3 m; metade e sem empurrão se passar."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "maos-flamejantes",
+      "name": "Mãos flamejantes",
+      "folder": "Magias/1º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 1,
+        "escola": "Evocação",
+        "alcance": "Cone de 4,5 m",
+        "dano": "3d6",
+        "soma_conj": 0,
+        "resistencia": "DES",
+        "descricao": "Dano de fogo; metade se passar."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "raio-ardente",
+      "name": "Raio ardente",
+      "folder": "Magias/2º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 2,
+        "escola": "Evocação",
+        "alcance": "36 m",
+        "dano": "2d6",
+        "soma_conj": 0,
+        "resistencia": "",
+        "descricao": "Três raios; um ataque mágico por raio; dano de fogo."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "arma-espiritual",
+      "name": "Arma espiritual",
+      "folder": "Magias/2º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 2,
+        "escola": "Evocação",
+        "alcance": "18 m",
+        "dano": "1d8",
+        "soma_conj": 1,
+        "resistencia": "",
+        "descricao": "Ação bônus; ataque mágico corpo a corpo com a arma; 1 minuto."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "bola-de-fogo",
+      "name": "Bola de fogo",
+      "folder": "Magias/3º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 3,
+        "escola": "Evocação",
+        "alcance": "45 m",
+        "dano": "8d6",
+        "soma_conj": 0,
+        "resistencia": "DES",
+        "descricao": "Esfera de 6 m de raio; dano de fogo; metade se passar."
+      },
+      "quantity": 1
+    },
+    {
+      "key": "relampago",
+      "name": "Relâmpago",
+      "folder": "Magias/3º círculo",
+      "kind": "item",
+      "type": "magia",
+      "data": {
+        "circulo": 3,
+        "escola": "Evocação",
+        "alcance": "Linha de 30 m",
+        "dano": "8d6",
+        "soma_conj": 0,
+        "resistencia": "DES",
+        "descricao": "Dano elétrico; metade se passar."
+      },
+      "quantity": 1
+    }
+  ]
+}

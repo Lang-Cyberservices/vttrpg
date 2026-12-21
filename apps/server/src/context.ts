@@ -3,6 +3,7 @@ import type { SessionStore } from './auth/sessions.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import type { Storage } from './storage/storage.js';
+import type { PackRegistry } from './packs/registry.js';
 import type { SystemRegistry } from './systems/registry.js';
 
 /**
@@ -30,5 +31,6 @@ export interface AppContext {
   sessions: SessionStore;
   storage: Storage;
   systems: SystemRegistry;
+  packs: PackRegistry;
   realtime?: RealtimeNotifier;
 }

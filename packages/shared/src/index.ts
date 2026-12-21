@@ -12,3 +12,6 @@ export * from './i18n.js';
 export * from './semver.js';
 export * from './systems.js';
 export * from './combat.js';
+export * from './compendium.js';
+export * from './journal.js';
+export * from './transfer.js';

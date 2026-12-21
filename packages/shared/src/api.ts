@@ -125,7 +125,8 @@ export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 
 export interface AssetDto {
   id: number;
-  campaignId: number;
+  /** Null = biblioteca pessoal. */
+  campaignId: number | null;
   ownerId: number;
   name: string;
   mime: string;

@@ -50,6 +50,13 @@
       "when": 1797871273675,
       "tag": "0006_m5_combate",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1797893572792,
+      "tag": "0007_m6_conteudo",
+      "breakpoints": true
     }
   ]
 }

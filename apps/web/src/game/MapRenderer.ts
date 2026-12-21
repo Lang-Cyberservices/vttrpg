@@ -324,6 +324,12 @@ export class MapRenderer {
   }
 
   /** Centro da tela em coordenadas da cena (onde criar tokens novos). */
+  /** Ponto do mundo sob um ponto da janela (soltar algo arrastado no mapa). */
+  clientToWorld(clientX: number, clientY: number): Point {
+    const r = this.app.canvas.getBoundingClientRect();
+    return this.toWorld({ x: clientX - r.left, y: clientY - r.top });
+  }
+
   viewCenter(): Point {
     return this.toWorld({ x: this.host.clientWidth / 2, y: this.host.clientHeight / 2 });
   }

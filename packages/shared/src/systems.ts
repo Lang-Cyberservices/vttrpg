@@ -24,11 +24,11 @@ import {
 import { compareVersions, isValidRange, isValidVersion, parseVersion } from './semver.js';
 
 /** Versão do núcleo contra a qual os sistemas declaram compatibilidade (RN-025). */
-export const CORE_VERSION = '0.5.0';
+export const CORE_VERSION = '0.6.0';
 
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
-const SemverSchema = z.string().refine(isValidVersion, 'Versão inválida (use x.y.z)');
-const RangeSchema = z.string().refine(isValidRange, 'Faixa de versões inválida');
+export const SemverSchema = z.string().refine(isValidVersion, 'Versão inválida (use x.y.z)');
+export const RangeSchema = z.string().refine(isValidRange, 'Faixa de versões inválida');
 const Formula = z.string().trim().min(1).max(500);
 
 // ---------- Ações declarativas (RN-102) ----------
@@ -220,7 +220,7 @@ export const SettingDefSchema = z.object({
 });
 export type SettingDef = z.infer<typeof SettingDefSchema>;
 
-const SystemIdSchema = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'Identificador inválido');
+export const SystemIdSchema = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'Identificador inválido');
 
 export const SystemManifestSchema = z
   .object({

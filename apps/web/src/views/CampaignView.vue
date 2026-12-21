@@ -26,6 +26,10 @@ const error = ref('');
 const copiedId = ref<number | null>(null);
 
 const isGm = computed(() => campaign.value?.myRole === 'gm');
+const exportChat = ref(false);
+const exportUrl = computed(
+  () => `/api/campaigns/${props.id}/export${exportChat.value ? '?chat=1' : ''}`,
+);
 const form = ref({ name: '', description: '', status: 'active' as CampaignStatus });
 const newInvite = ref({
   role: 'player' as 'player' | 'observer',
@@ -254,6 +258,18 @@ async function copy(invite: InviteDto): Promise<void> {
           </label>
           <button type="submit">{{ t('common.save') }}</button>
         </form>
+      </section>
+
+      <section class="card">
+        <h2>{{ t('campaigns.export') }}</h2>
+        <p class="muted small">{{ t('campaigns.exportHint') }}</p>
+        <div class="row">
+          <label class="grow inline-check">
+            <input v-model="exportChat" type="checkbox" />
+            {{ t('campaigns.exportChat') }}
+          </label>
+          <a :href="exportUrl" class="button" download>{{ t('campaigns.export') }}</a>
+        </div>
       </section>
     </template>
     <SystemSection

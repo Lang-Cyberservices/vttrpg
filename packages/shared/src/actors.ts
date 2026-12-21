@@ -14,6 +14,7 @@ import {
   type SheetValues,
 } from './sheet.js';
 import type { EffectDto, ItemDto } from './combat.js';
+import type { SourceRef } from './compendium.js';
 
 const Id = z.number().int().positive();
 
@@ -43,6 +44,8 @@ export interface ActorDto {
   items: ItemDto[];
   /** Efeitos e condições ativos (os ocultos só para o mestre). */
   effects: EffectDto[];
+  /** Origem no compêndio (RN-083); só para o mestre. */
+  source: SourceRef | null;
   createdBy: number | null;
   version: number;
 }

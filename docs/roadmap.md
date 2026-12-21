@@ -10,7 +10,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M3 Sistemas plugáveis                | ✅ concluído | Fase 2 da spec                                                 |
 | M4 Visão e luz                       | ✅ concluído | Portar o motor de visão do PlanarAlly                          |
 | M5 Combate e inventário              | ✅ concluído | Fase 3 da spec                                                 |
-| M6 Compêndios, diário, import/export |              | Fases 4, 12 e 15 da spec                                       |
+| M6 Compêndios, diário, import/export | ✅ concluído | Fases 4, 12 e 15 da spec                                       |
 | M7 Módulos e SDK                     |              | Fase 5 da spec                                                 |
 | M8 Ecossistema                       |              | Fase 6 da spec                                                 |
 
@@ -276,17 +276,72 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Mirar tokens (alvos) e aplicar o resultado no alvo: hoje dano e cura vão para o token selecionado.
 - Tipos de dano, resistências e vulnerabilidades.
 - Auras e modelos de área.
-- Itens avulsos, transferência entre atores e compêndio de itens (M6).
+- ~~Itens avulsos e compêndio de itens~~: itens soltos vivem nos compêndios desde o M6. Transferência entre atores continua pendente.
 - Efeitos em tempo real não pausam com o jogo.
 - Condições sem modificadores numéricos são só marcadores: vantagem, desvantagem e "não pode agir" não são automáticos.
 
-## M6 — Compêndios, diário e import/export (Fases 4, 12 e 15 da spec)
+## M6 — Compêndios, diário e import/export (Fases 4, 12 e 15 da spec) ✅
 
 - **Compêndios:** pacotes de conteúdo com licença, autoria e dependências (RN-080…084). A importação guarda a origem e não sobrescreve edições locais.
 - **Diário:** diário com visibilidade e associações (RN-090…092), histórico de versões (RN-093) e registro de sessões (RN-094).
 - **Import/export:** export e import de campanha em zip com JSON versionado e assets (RN-120…122).
 - **Backup:** backup e restore documentados (RN-123).
 - **Critério:** o mestre importa uma criatura do compêndio e a usa na cena na hora.
+
+### O que foi entregue
+
+- **Pacotes de conteúdo** (`packs/<id>/pack.json`, formato em `packs/README.md`; `CORE_VERSION = 0.6.0`):
+  - `PackRegistry` lê `PACKS_DIR` na subida, como os sistemas: licença, atribuição, autoria, sistema exigido (faixa semver), dependências e estado com motivos;
+  - cada entrada (`actor`, `item` ou `document`) é conferida contra os tipos e campos do sistema; uma entrada inválida aparece com o erro e não pode ser importada, sem derrubar o pacote;
+  - pacote sem `system` é independente e só aceita documentos (RN-081);
+  - imagens em `packs/<id>/images/`, servidas por `GET /packs/:id/images/:file` (nome estrito, sem caminho).
+- **`packs/srd5-basico`** (CC-BY-4.0, SRD 5.1, sem arte): 12 criaturas com ataques como itens, 24 itens, 14 magias e um documento com a atribuição.
+- **`srd5` 0.1.3:** tipos de item `magia` (círculo, escola, alcance, efeito, teste e "soma o mod.", com ações conjurar, ataque e efeito), `habilidade` e `ataque_criatura`; grupo **Magia** na ficha do PJ (modificador, ataque e CD) e rolagem de dano na ficha de criatura.
+- **Compêndios da campanha e biblioteca pessoal (RN-080, RN-082):**
+  - tabelas `compendiums` (escopo `campaign` ou `user`) e `compendium_entries` (migração `0007`);
+  - quem lê: pacotes só o mestre de uma campanha do mesmo sistema; compêndio da campanha o mestre, e os jogadores se `player_visible` (sem os campos do mestre); biblioteca pessoal só o dono, que importa nas campanhas em que é mestre;
+  - **Salvar no compêndio** a partir de um ator, token não vinculado, item ou documento; a imagem vira uma cópia no destino (`assets.campaign_id` nulo = biblioteca pessoal, lida só pelo dono);
+  - **Importar** (só o mestre) cria atores com os itens, documentos, ou itens no inventário de um ator.
+- **Origem e atualização (RN-083):** a cópia guarda `source` (`pack:<id>/<chave>` ou `compendium:<id>/<entrada>`, hash do conteúdo, nome da fonte). A ficha avisa quando a origem mudou e lista o que seria substituído; atualizar exige confirmação explícita, troca só os campos que a origem define e os itens, e fica no histórico como `@source`.
+- **Arrastar para o mapa:** `compendium:actorFor` reaproveita o ator que veio da mesma origem ou importa agora; o cliente cria o token no ponto solto.
+- **Diário (RN-090…094):**
+  - documentos em Markdown (`documents`, `document_shares`, `document_links`, `document_versions`);
+  - visibilidade `gm` (só o mestre e o dono), `all` ou `users` (pessoas escolhidas); documento que o leitor não pode ver nunca sai do servidor, e quem perde o acesso recebe a remoção;
+  - o mestre edita tudo; jogadores criam e editam as próprias notas; observadores só leem;
+  - links `[texto](vtt:actor|scene|token|doc/ID)` viram associações; ficha e cena mostram as **Notas associadas**;
+  - versões: gravações da mesma pessoa em até 10 minutos atualizam a última; até 50 por documento; restaurar cria uma versão nova;
+  - sessão é um documento com data, participantes ("preencher com quem está conectado"), eventos, recompensas e pendências; o resumo é o texto.
+- **Export/import de campanha (RN-120…122):**
+  - `GET /campaigns/:id/export[?chat=1]` (só o mestre) devolve um zip em streaming (`fflate`): `manifest.json` com formato, versão, núcleo, sistema, contagens e `modules: []` reservado para o M7; um JSON por grupo de dados; imagens em `assets/`;
+  - participantes saem só como referência (nome e papel), nunca com e-mail; sussurros do chat ficam de fora;
+  - `POST /campaigns/import/check` valida sem gravar (formato, versão, sistema instalado, schemas Zod, referências internas) e devolve um relatório; `POST /campaigns/import` cria **sempre uma campanha nova**, com quem importa como dono e mestre;
+  - todos os ids são trocados, inclusive os links `vtt:` dos documentos e das versões; imagens vão primeiro ao armazenamento e são apagadas se o banco falhar;
+  - limites: `IMPORT_MAX_BYTES` (padrão 500 MB), bytes descompactados, número de entradas, 20 MB por imagem (conferida pelo conteúdo); nomes fora do formato são ignorados.
+- **Backup (RN-123):** `docs/backup.md` (produção e dev) e `make backup` / `make restore dir=…` para o ambiente de dev.
+- **Web:**
+  - abas da barra lateral viram ícones, com o nome da aba ativa como título do painel; abas novas **Diário** e **Compêndios**;
+  - compêndios: fonte, filtro por tipo, busca, seleção múltipla, prévia, importar, colocar na cena, adicionar ao inventário; arrastar fichas para o mapa e itens para o inventário de uma ficha aberta; criar, renomear e apagar compêndios;
+  - documentos em janelas flutuantes: Markdown com prévia (`marked` + `DOMPurify`, sem HTML cru, imagens só da API, links externos com `noopener`), barra simples, inserir link, visibilidade, histórico com restauração e formulário de sessão;
+  - exportar na página da campanha; importar na lista de campanhas (arquivo, relatório, nome, confirmar).
+- **Testes:** unitários de pacotes, hash, links e manifesto; integração em `compendium.int.test.ts`, `journal.int.test.ts` e `transfer.int.test.ts`.
+
+**Decisões que mudaram em relação ao plano**
+
+- `compendium:place` virou `compendium:actorFor`: o servidor só garante o ator e o cliente cria o token pelo `token:create` que já existia.
+- As notas associadas vêm de `document:notes`, sob demanda, em vez de virem junto com `actor:get` e `scene:get`.
+- O `srd5` foi para 0.1.3, não 0.2.0: em 0.x uma minor nova exige confirmação do mestre, e a mudança só acrescenta tipos.
+- A verificação de import responde com relatório (erros e avisos) mesmo quando o arquivo nem é um zip; só a importação de fato recusa com 400.
+
+### Pendências conhecidas
+
+- Tabelas de rolagem.
+- Jogadores importarem do compêndio (hoje só o mestre importa).
+- Espaços de magia e preparação.
+- Mostrar um documento na tela dos jogadores.
+- Edição colaborativa em tempo real do diário (hoje há escrita otimista com conflito).
+- Módulos no export (o campo `modules` está reservado para o M7).
+- Cópias de imagem feitas dentro de uma transação que depois falha podem deixar arquivos órfãos no armazenamento.
+- Pacotes são lidos só na subida do servidor.
 
 ## M7 — Módulos e SDK (Fase 5 da spec)
 

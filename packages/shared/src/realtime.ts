@@ -11,6 +11,7 @@ import type { RollResult } from '@vttrpg/dice';
 import type { ActorDto } from './actors.js';
 import type { CombatDto, TokenEffectDto } from './combat.js';
 import type { SystemStateDto } from './systems.js';
+import type { DocumentSummaryDto } from './journal.js';
 import { FieldKeySchema, type SheetView } from './sheet.js';
 import {
   SCENE_MOVEMENT,
@@ -347,6 +348,12 @@ export interface ServerToClientEvents {
   'system:updated': (p: { system: SystemStateDto }) => void;
   /** Estado completo do combate da cena; null = encerrado. */
   'combat:updated': (p: { sceneId: number; combat: CombatDto | null }) => void;
+  /** Documento criado ou alterado (só chega a quem pode vê-lo). */
+  'document:changed': (p: { document: DocumentSummaryDto }) => void;
+  /** Documento apagado ou que você deixou de poder ver. */
+  'document:removed': (p: { id: number }) => void;
+  /** Conteúdo de uma fonte mudou: recarregue a lista se ela estiver aberta. */
+  'compendium:changed': (p: { source: string; deleted?: boolean }) => void;
   ping: (p: { sceneId: number; x: number; y: number; userId: number; color: string }) => void;
   ruler: (p: {
     sceneId: number;

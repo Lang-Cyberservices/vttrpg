@@ -7,7 +7,9 @@ import {
   int,
   index,
   json,
+  mediumtext,
   mysqlEnum,
+  uniqueIndex,
   mysqlTable,
   primaryKey,
   text,
@@ -32,6 +34,14 @@ import {
   type CampaignSystemConfig,
   EFFECT_UNITS,
   type ModifierDef,
+  COMPENDIUM_SCOPES,
+  DOC_KINDS,
+  DOC_VISIBILITIES,
+  ENTRY_KINDS,
+  LINK_TARGETS,
+  type EntryContent,
+  type SessionInfo,
+  type SourceRef,
 } from '@vttrpg/shared';
 import type { RollResult } from '@vttrpg/dice';
 
@@ -136,9 +146,8 @@ export const assets = mysqlTable(
   'assets',
   {
     id: id(),
-    campaignId: fk('campaign_id')
-      .notNull()
-      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    /** Null = asset da biblioteca pessoal do dono (só ele lê). */
+    campaignId: fk('campaign_id').references(() => campaigns.id, { onDelete: 'cascade' }),
     ownerId: fk('owner_id')
       .notNull()
       .references(() => users.id),
@@ -297,6 +306,8 @@ export const actors = mysqlTable(
       .$type<SheetValues>()
       .notNull()
       .default(sql`(JSON_OBJECT())`),
+    /** Origem no compêndio (RN-083). */
+    source: json('source').$type<SourceRef>(),
     createdBy: fk('created_by').references(() => users.id, { onDelete: 'set null' }),
     version: version(),
     createdAt: createdAt(),
@@ -442,6 +453,8 @@ export const items = mysqlTable(
     /** Espaço em que está equipado; null = guardado. */
     slot: varchar('slot', { length: 32 }),
     sort: int('sort').notNull().default(0),
+    /** Origem no compêndio (RN-083). */
+    source: json('source').$type<SourceRef>(),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -531,4 +544,129 @@ export const effects = mysqlTable(
     index('effects_token_idx').on(t.tokenId),
     index('effects_expires_idx').on(t.expiresAt),
   ],
+);
+
+/** Compêndios da campanha e bibliotecas pessoais (RN-080..083). */
+export const compendiums = mysqlTable(
+  'compendiums',
+  {
+    id: id(),
+    scope: mysqlEnum('scope', COMPENDIUM_SCOPES).notNull(),
+    /** Preenchido no escopo `campaign`. */
+    campaignId: fk('campaign_id').references(() => campaigns.id, { onDelete: 'cascade' }),
+    ownerId: fk('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 100 }).notNull(),
+    description: text('description'),
+    /** Null = independente de sistema (RN-081). */
+    systemId: varchar('system_id', { length: 64 }),
+    playerVisible: boolean('player_visible').notNull().default(false),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('compendiums_campaign_idx').on(t.campaignId),
+    index('compendiums_owner_idx').on(t.ownerId, t.scope),
+  ],
+);
+
+export const compendiumEntries = mysqlTable(
+  'compendium_entries',
+  {
+    id: id(),
+    compendiumId: fk('compendium_id')
+      .notNull()
+      .references(() => compendiums.id, { onDelete: 'cascade' }),
+    kind: mysqlEnum('kind', ENTRY_KINDS).notNull(),
+    type: varchar('type', { length: 32 }),
+    name: varchar('name', { length: 100 }).notNull(),
+    folder: varchar('folder', { length: 60 }),
+    imageAssetId: fk('image_asset_id').references(() => assets.id, { onDelete: 'set null' }),
+    content: json('content').$type<EntryContent>().notNull(),
+    contentHash: varchar('content_hash', { length: 64 }).notNull(),
+    sort: int('sort').notNull().default(0),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('compendium_entries_idx').on(t.compendiumId, t.kind, t.name)],
+);
+
+/** Diário da campanha (RN-090..094). */
+export const documents = mysqlTable(
+  'documents',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    ownerId: fk('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: mysqlEnum('kind', DOC_KINDS).notNull().default('page'),
+    folder: varchar('folder', { length: 60 }).notNull().default(''),
+    title: varchar('title', { length: 150 }).notNull(),
+    content: mediumtext('content').notNull(),
+    visibility: mysqlEnum('visibility', DOC_VISIBILITIES).notNull().default('gm'),
+    session: json('session').$type<SessionInfo>(),
+    sort: int('sort').notNull().default(0),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('documents_campaign_idx').on(t.campaignId, t.folder, t.sort)],
+);
+
+/** Jogadores que veem um documento `users` (RN-091). */
+export const documentShares = mysqlTable(
+  'document_shares',
+  {
+    documentId: fk('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    userId: fk('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.documentId, t.userId] }),
+    index('document_shares_user_idx').on(t.userId),
+  ],
+);
+
+/** Associações (RN-092), recalculadas a partir dos links `vtt:` do conteúdo. */
+export const documentLinks = mysqlTable(
+  'document_links',
+  {
+    documentId: fk('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    targetType: mysqlEnum('target_type', LINK_TARGETS).notNull(),
+    targetId: fk('target_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.documentId, t.targetType, t.targetId] }),
+    index('document_links_target_idx').on(t.targetType, t.targetId),
+  ],
+);
+
+/** Histórico de versões (RN-093). */
+export const documentVersions = mysqlTable(
+  'document_versions',
+  {
+    id: id(),
+    documentId: fk('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    n: int('n').notNull(),
+    title: varchar('title', { length: 150 }).notNull(),
+    content: mediumtext('content').notNull(),
+    session: json('session').$type<SessionInfo>(),
+    userId: fk('user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('document_versions_n_idx').on(t.documentId, t.n)],
 );

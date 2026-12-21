@@ -28,6 +28,7 @@
     "@vttrpg/vision": "*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
+    "fflate": "^0.8.4",
     "image-size": "^2.4.0",
     "ioredis": "^6.2.0",
     "mysql2": "^3.27.0",

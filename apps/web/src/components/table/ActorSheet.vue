@@ -10,11 +10,15 @@ import {
   type SheetValue,
 } from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
+import { useFloatingWindow } from '../../composables/floating.js';
 import { useLocalized } from '../../composables/localized.js';
 import { useTableStore, type SheetTarget } from '../../stores/table.js';
 import SheetField from './SheetField.vue';
 import EffectsPanel from './EffectsPanel.vue';
 import InventoryPanel from './InventoryPanel.vue';
+import LinkedNotes from './LinkedNotes.vue';
+import SaveToCompendium from './SaveToCompendium.vue';
+import SourceBanner from './SourceBanner.vue';
 
 const props = defineProps<{ target: SheetTarget; campaignId: number; offset: number }>();
 const { t, d } = useI18n();
@@ -283,29 +287,10 @@ const fmt = (v: SheetValue | null) => (v === null ? '—' : display(v));
 
 // ---------- Janela arrastável ----------
 
-const pos = ref({ x: 70 + props.offset * 28, y: 60 + props.offset * 28 });
-let drag: { dx: number; dy: number } | null = null;
-function startDrag(e: PointerEvent): void {
-  if ((e.target as HTMLElement).closest('button')) return;
-  drag = { dx: e.clientX - pos.value.x, dy: e.clientY - pos.value.y };
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-}
-function onDrag(e: PointerEvent): void {
-  if (!drag) return;
-  pos.value = {
-    x: Math.max(0, Math.min(window.innerWidth - 120, e.clientX - drag.dx)),
-    y: Math.max(0, Math.min(window.innerHeight - 60, e.clientY - drag.dy)),
-  };
-}
-const z = ref(nextZ());
-function nextZ(): number {
-  return ++zCounter;
-}
-</script>
-
-<script lang="ts">
-/** Janela clicada por último fica por cima. */
-let zCounter = 20;
+const { pos, z, front, startDrag, onDrag, endDrag } = useFloatingWindow({
+  x: 70 + props.offset * 28,
+  y: 60 + props.offset * 28,
+});
 </script>
 
 <template>
@@ -320,14 +305,14 @@ let zCounter = 20;
       maxHeight: `calc(100% - ${pos.y + 16}px)`,
       zIndex: z,
     }"
-    @pointerdown="z = nextZ()"
+    @pointerdown="front"
   >
     <header
       class="head"
       @pointerdown="startDrag"
       @pointermove="onDrag"
-      @pointerup="drag = null"
-      @pointercancel="drag = null"
+      @pointerup="endDrag"
+      @pointercancel="endDrag"
     >
       <img v-if="imageUrl" :src="imageUrl" alt="" class="avatar" />
       <strong class="grow title">{{ title }}</strong>
@@ -361,6 +346,7 @@ let zCounter = 20;
 
       <template v-if="tab === 'sheet'">
         <p v-if="token" class="muted small">{{ t('game.sheet.unlinked') }}</p>
+        <SourceBanner v-if="actor && table.isGm" :actor="actor" />
         <p v-if="!typeDef" class="muted small">{{ t('game.sheet.unknownType') }}</p>
 
         <template v-else-if="layout">
@@ -446,6 +432,13 @@ let zCounter = 20;
           {{ t('game.sheet.hidden') }}
         </p>
         <EffectsPanel v-if="typeDef" :target="target" :effects="effectList" :editable="editable" />
+        <LinkedNotes
+          v-if="level !== 'limited' && level !== 'none'"
+          :id="target.id"
+          :type="actor ? 'actor' : 'token'"
+          :name="title"
+        />
+        <SaveToCompendium v-if="editable && typeDef" :actor-id="actor?.id" :token-id="token?.id" />
       </template>
 
       <InventoryPanel
