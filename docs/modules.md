@@ -18,7 +18,7 @@ modules/meu-modulo/
   packs/meu-pacote/  pacotes de conteúdo (opcional, formato em packs/README.md)
 ```
 
-O servidor lê `MODULES_DIR` (padrão: `modules/` do repositório) na subida. Para instalar, copie a pasta e reinicie. Cada campanha ativa os módulos que quer, na aba **Módulos** da mesa (só o mestre).
+O servidor lê `MODULES_DIR` (padrão: `modules/` do repositório) na subida. Para instalar sem reiniciar, o administrador envia o zip ou instala de um catálogo na página **Administração** ([admin.md](admin.md)); copiar a pasta para `MODULES_DIR` também funciona, com reinício. Cada campanha ativa os módulos que quer, na aba **Módulos** da mesa (só o mestre).
 
 ## Manifesto
 
@@ -96,7 +96,7 @@ vtt.on('combat.turn', async (e) => {
 | `vtt.settings`             | configurações da campanha                                      |
 | `console.log/warn/error`   | vai para o **Registro** do módulo (últimas 200 linhas)         |
 
-**Limites:** 32 MB de memória, 100 ms de CPU por entrada no código (cada evento e cada retorno de `await`), 5 s por chamada ao servidor, 20 chamadas pendentes, pilha de 256 KB. Quem estoura é interrompido; 5 falhas seguidas pausam o módulo na campanha, com o motivo.
+**Limites:** 32 MB de memória, 100 ms de CPU por entrada no código (cada evento e cada retorno de `await`), 5 s por chamada ao servidor, 20 chamadas pendentes, pilha de 512 KB. Quem estoura é interrompido; 5 falhas seguidas pausam o módulo na campanha, com o motivo.
 
 **Rede:** só `https` na porta 443, para os hosts do manifesto (`*.exemplo.com` cobre subdomínios, não o domínio). Nada de IP literal ou endereço interno (conferido depois do DNS), credenciais na URL ou redirecionamento seguido. Prazo de 5 s, 64 KB de envio e 256 KB de resposta.
 

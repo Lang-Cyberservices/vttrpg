@@ -79,6 +79,13 @@ Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são
 - **Macros:** passos viram operações comuns com a sessão de quem roda; scripts usam uma máquina descartável com a mesma API (RN-103).
 - **API v1** (`apps/server/src/http/v1-routes.ts`): token Bearer só em `/v1`, escopo por nome, campanha do token, limite por minuto em Redis e SSE projetado por leitor.
 
+## Pacotes e catálogos
+
+- **Registries com várias raízes:** `SystemRegistry`, `ModuleRegistry` e `PackRegistry` leem uma lista de pastas (`scanRoots`, `apps/server/src/lib/roots.ts`); uma raiz posterior substitui um pacote de mesmo id. A primeira é a embutida (`SYSTEMS_DIR`, `MODULES_DIR`, `PACKS_DIR`); as outras são os pacotes instalados.
+- **`PackageManager`** (`apps/server/src/packages/manager.ts`): a tabela `installed_packages` e os zips no armazenamento são a fonte da verdade; cada processo descompacta num cache por sha256 (`PACKAGES_CACHE_DIR`), monta registries novos e os troca no `ctx` de uma vez (todo o código lê `ctx.systems`, `ctx.modules` e `ctx.packs` na hora). O canal Redis `vtt-pkg:<env>` avisa os outros processos; a recarga descarta as máquinas de módulo e emite `packages:changed`.
+- **Catálogo** (`packages/catalog.ts`): índices em `CATALOG_URLS`, cache no Redis, download por `safeDownload` (`modules/net.ts`) com sha256 conferido; compatibilidade calculada contra o núcleo, a API e os registries atuais.
+- **Verificação** (`packages/check.ts`): o mesmo teste da CLI `vttrpg` e do `compat.test.ts`, sem banco.
+
 ## Persistência
 
 - MySQL 8.4 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema.

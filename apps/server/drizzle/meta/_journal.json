@@ -64,6 +64,13 @@
       "when": 1797897045903,
       "tag": "0008_m7_modulos",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797900564726,
+      "tag": "0009_m8_pacotes",
+      "breakpoints": true
     }
   ]
 }

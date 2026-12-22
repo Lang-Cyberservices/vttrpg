@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   CORE_VERSION,
@@ -21,6 +21,7 @@ import {
   type EntryTarget,
   type PackManifest,
 } from '@vttrpg/shared';
+import { scanRoots } from '../lib/roots.js';
 import type { SystemRegistry } from '../systems/registry.js';
 
 export type PackStatus = 'ok' | 'invalid' | 'incompatible' | 'missing-dependency';
@@ -59,29 +60,14 @@ export class PackRegistry {
   }
 
   static async load(
-    dir: string,
+    roots: string | readonly string[],
     systems: SystemRegistry,
     /** Pacotes de módulos de conteúdo (pasta do pacote e módulo dono). */
     moduleDirs: { dir: string; moduleId: string }[] = [],
   ): Promise<PackRegistry> {
     const found = new Map<string, InstalledPack>();
-    let folders: string[] = [];
-    try {
-      folders = (await readdir(dir, { withFileTypes: true }))
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
-        .sort();
-    } catch {
-      /* sem pasta de pacotes: só os dos módulos */
-    }
-    for (const folder of folders) {
-      let raw: string;
-      try {
-        raw = await readFile(join(dir, folder, 'pack.json'), 'utf8');
-      } catch {
-        continue;
-      }
-      found.set(folder, PackRegistry.inspect(folder, join(dir, folder), raw, systems));
+    for (const f of await scanRoots(roots, 'pack.json')) {
+      found.set(f.folder, PackRegistry.inspect(f.folder, f.dir, f.raw, systems));
     }
     for (const m of moduleDirs) {
       const folder = basename(m.dir);

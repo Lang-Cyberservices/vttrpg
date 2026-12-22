@@ -13,7 +13,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "admin": "tsx src/db/admin.ts",
+    "vttrpg": "tsx src/cli/vttrpg.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1193.0",

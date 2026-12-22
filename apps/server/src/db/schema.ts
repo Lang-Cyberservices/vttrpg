@@ -47,6 +47,7 @@ import {
   type Capability,
   type MacroStep,
   type ModuleSettings,
+  PACKAGE_KINDS,
 } from '@vttrpg/shared';
 import type { RollResult } from '@vttrpg/dice';
 
@@ -786,3 +787,24 @@ export const apiTokens = mysqlTable(
   },
   (t) => [index('api_tokens_user_idx').on(t.userId)],
 );
+
+/** Pacotes (sistemas, módulos, conteúdo) instalados pela administração (M8). */
+export const installedPackages = mysqlTable(
+  'installed_packages',
+  {
+    id: id(),
+    kind: mysqlEnum('kind', PACKAGE_KINDS).notNull(),
+    packageId: varchar('package_id', { length: 64 }).notNull(),
+    version: varchar('version', { length: 32 }).notNull(),
+    sha256: varchar('sha256', { length: 64 }).notNull(),
+    size: int('size').notNull(),
+    /** Chave do zip no armazenamento (`packages/<sha256>.zip`). */
+    storageKey: varchar('storage_key', { length: 200 }).notNull(),
+    /** `upload` ou a URL do catálogo de onde veio. */
+    source: varchar('source', { length: 1000 }).notNull(),
+    installedBy: fk('installed_by').references(() => users.id, { onDelete: 'set null' }),
+    installedAt: createdAt('installed_at'),
+  },
+  (t) => [uniqueIndex('installed_packages_kind_id').on(t.kind, t.packageId)],
+);
+export type InstalledPackageRow = typeof installedPackages.$inferSelect;

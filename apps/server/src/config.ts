@@ -1,18 +1,17 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import {
+  BUNDLED_MODULES_DIR,
+  BUNDLED_PACKS_DIR,
+  BUNDLED_SYSTEMS_DIR,
+  DEFAULT_PACKAGES_CACHE,
+} from './paths.js';
 
 // Em dev, carrega o .env da raiz do monorepo. Variáveis já definidas no
 // ambiente têm prioridade (process.loadEnvFile não sobrescreve).
 const rootEnv = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
-
-/** Pasta com os sistemas instalados (um subdiretório com system.json por sistema). */
-const defaultSystemsDir = fileURLToPath(new URL('../../../systems', import.meta.url));
-/** Pasta com os pacotes de conteúdo (um subdiretório com pack.json por pacote). */
-const defaultPacksDir = fileURLToPath(new URL('../../../packs', import.meta.url));
-/** Pasta com os módulos instalados (um subdiretório com module.json por módulo). */
-const defaultModulesDir = fileURLToPath(new URL('../../../modules', import.meta.url));
 
 const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
 
@@ -43,13 +42,32 @@ const ConfigSchema = z
     S3_SECRET_KEY: z.string().optional(),
     S3_FORCE_PATH_STYLE: bool.default(true),
 
-    SYSTEMS_DIR: z.string().default(defaultSystemsDir),
-    PACKS_DIR: z.string().default(defaultPacksDir),
-    MODULES_DIR: z.string().default(defaultModulesDir),
+    SYSTEMS_DIR: z.string().default(BUNDLED_SYSTEMS_DIR),
+    PACKS_DIR: z.string().default(BUNDLED_PACKS_DIR),
+    MODULES_DIR: z.string().default(BUNDLED_MODULES_DIR),
     /** O administrador permite código de módulo no servidor (QuickJS isolado). */
     MODULES_ALLOW_SERVER: bool.default(true),
     /** O administrador permite módulos chamarem a rede (só hosts aprovados, https). */
     MODULES_ALLOW_NET: bool.default(true),
+    /** Pacotes instalados pela administração, descompactados (cache; a fonte é o armazenamento). */
+    PACKAGES_CACHE_DIR: z.string().default(DEFAULT_PACKAGES_CACHE),
+    /** Catálogos de pacotes: URLs https:// ou file: separadas por vírgula. */
+    CATALOG_URLS: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((u) => u.trim())
+          .filter(Boolean),
+      ),
+    /** Tamanho máximo de um pacote (zip). */
+    PACKAGE_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(64 * 1024)
+      .max(50 * 1024 * 1024)
+      .default(50 * 1024 * 1024),
     /** Tamanho máximo do zip de importação de campanha. */
     IMPORT_MAX_BYTES: z.coerce
       .number()

@@ -24,7 +24,7 @@ import {
 import { compareVersions, isValidRange, isValidVersion, parseVersion } from './semver.js';
 
 /** Versão do núcleo contra a qual os sistemas declaram compatibilidade (RN-025). */
-export const CORE_VERSION = '0.7.0';
+export const CORE_VERSION = '0.8.0';
 
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
 export const SemverSchema = z.string().refine(isValidVersion, 'Versão inválida (use x.y.z)');

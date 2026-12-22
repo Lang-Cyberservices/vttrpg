@@ -1,11 +1,9 @@
 /**
  * Sistemas instalados (RN-020/RN-025/RN-026). Lidos uma vez na subida do
- * servidor a partir de `SYSTEMS_DIR/<id>/system.json`. Um sistema inválido,
+ * servidor a partir de `SYSTEMS_DIR/<id>/system.json` e dos pacotes instalados (M8). Um sistema inválido,
  * incompatível com o núcleo ou com dependência faltando aparece na lista com
  * o motivo, mas não pode ser usado por campanhas.
  */
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
   CORE_VERSION,
   SystemManifestSchema,
@@ -14,34 +12,24 @@ import {
   type SystemManifest,
   type SystemSummaryDto,
 } from '@vttrpg/shared';
+import { scanRoots } from '../lib/roots.js';
 
 export interface InstalledSystem {
   summary: SystemSummaryDto;
   manifest: SystemManifest | null;
+  /** Pasta de onde veio (vazia em `inspect` isolado). */
+  dir: string;
 }
 
 export class SystemRegistry {
   private constructor(private readonly systems: Map<string, InstalledSystem>) {}
 
-  static async load(dir: string): Promise<SystemRegistry> {
+  static async load(roots: string | readonly string[]): Promise<SystemRegistry> {
     const found = new Map<string, InstalledSystem>();
-    let entries: string[];
-    try {
-      entries = (await readdir(dir, { withFileTypes: true }))
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
-        .sort();
-    } catch {
-      return new SystemRegistry(found);
-    }
-    for (const folder of entries) {
-      let raw: string;
-      try {
-        raw = await readFile(join(dir, folder, 'system.json'), 'utf8');
-      } catch {
-        continue; // pasta sem manifesto (ex.: README)
-      }
-      found.set(folder, SystemRegistry.inspect(folder, raw));
+    for (const f of await scanRoots(roots, 'system.json')) {
+      const sys = SystemRegistry.inspect(f.folder, f.raw);
+      sys.dir = f.dir;
+      found.set(f.folder, sys);
     }
     // Dependências só depois de conhecer todos.
     for (const sys of found.values()) {
@@ -66,6 +54,7 @@ export class SystemRegistry {
   /** Valida um manifesto (sem dependências). Exposto para testes. */
   static inspect(folder: string, raw: string): InstalledSystem {
     const invalid = (errors: string[]): InstalledSystem => ({
+      dir: '',
       manifest: null,
       summary: {
         id: folder,
@@ -106,6 +95,7 @@ export class SystemRegistry {
       errors.push(`Exige o núcleo ${m.minPlatformVersion}; este é ${CORE_VERSION}`);
     }
     return {
+      dir: '',
       manifest: m,
       summary: {
         id: folder,
@@ -121,6 +111,11 @@ export class SystemRegistry {
         actorTypes: m.actorTypes.map((t) => ({ id: t.id, label: t.label })),
       },
     };
+  }
+
+  /** Sistemas com manifesto e pasta (para administração e verificação). */
+  entries(): InstalledSystem[] {
+    return [...this.systems.values()];
   }
 
   list(): SystemSummaryDto[] {

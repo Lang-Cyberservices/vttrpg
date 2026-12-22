@@ -11,6 +11,7 @@ import { registerCampaignRoutes } from './http/campaign-routes.js';
 import { registerErrorHandler } from './http/errors.js';
 import { registerInviteRoutes } from './http/invite-routes.js';
 import { registerPackRoutes } from './http/pack-routes.js';
+import { registerPackageRoutes } from './http/package-routes.js';
 import { registerTransferRoutes } from './http/transfer-routes.js';
 import { registerSystemRoutes } from './http/system-routes.js';
 import { registerModuleRoutes } from './http/module-routes.js';
@@ -44,6 +45,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerAssetRoutes(app, ctx);
   registerSystemRoutes(app, ctx);
   registerPackRoutes(app, ctx);
+  registerPackageRoutes(app, ctx);
   registerTransferRoutes(app, ctx);
   registerModuleRoutes(app, ctx);
   registerTokenRoutes(app, ctx);

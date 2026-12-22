@@ -27,6 +27,7 @@ async function logout(): Promise<void> {
     <nav class="topnav">
       <template v-if="auth.user">
         <RouterLink to="/">{{ t('nav.campaigns') }}</RouterLink>
+        <RouterLink v-if="auth.user.isAdmin" to="/admin">{{ t('nav.admin') }}</RouterLink>
         <RouterLink to="/account">{{ auth.user.displayName }}</RouterLink>
         <button type="button" class="link" @click="logout">{{ t('nav.logout') }}</button>
       </template>

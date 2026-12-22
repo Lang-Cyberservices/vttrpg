@@ -6,6 +6,8 @@ Mesa virtual de RPG (VTT) **modular**, **independente de sistema** e **auto-hosp
 - Por que não é um fork do PlanarAlly: [`docs/adr/0001-base-do-projeto.md`](docs/adr/0001-base-do-projeto.md)
 - Arquitetura: [`docs/architecture.md`](docs/architecture.md)
 - Roteiro (M0–M8): [`docs/roadmap.md`](docs/roadmap.md)
+- Contribuir: [`CONTRIBUTING.md`](CONTRIBUTING.md); criar sistemas, módulos e conteúdo: [`docs/developers.md`](docs/developers.md); publicar: [`docs/publishing.md`](docs/publishing.md)
+- Administrar uma instância (pacotes, catálogos): [`docs/admin.md`](docs/admin.md)
 
 ## Requisitos
 
@@ -79,6 +81,9 @@ Rode `make` (ou `make help`) para ver todos. Os principais:
 | `make migrate`                                 | Aplica as migrações pendentes                                |
 | `make migrate-generate name=x`                 | Gera uma migração a partir de `apps/server/src/db/schema.ts` |
 | `make seed`                                    | Dados de exemplo (idempotente)                               |
+| `make admin email=x`                           | Torna uma conta administradora da instância                  |
+| `make catalog`                                 | Monta o catálogo de exemplo em `catalog/dist/`               |
+| `npm run -s vttrpg -- check <pasta>`           | Teste de compatibilidade de um pacote (CLI de publicação)    |
 | `make logs s=mysql`                            | Logs de um serviço                                           |
 
 ## Estrutura
@@ -92,6 +97,9 @@ packages/
   formula/       Avaliador seguro de fórmulas e campos derivados
   shared/        Schemas do protocolo, papéis e níveis de posse
 systems/         Sistemas de RPG como pacotes de dados (a partir do M2)
+modules/         Módulos de exemplo (M7)
+packs/           Pacotes de conteúdo embutidos (M6)
+catalog/         Pacotes só do catálogo e o catálogo de dev (M8)
 docker/          Scripts de init do MySQL de dev
 docs/            Arquitetura, ADRs, roteiro e revisão da spec
 ```

@@ -4,6 +4,7 @@ import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import type { Storage } from './storage/storage.js';
 import type { ModuleRegistry } from './modules/registry.js';
+import type { PackageManager } from './packages/manager.js';
 import type { PackRegistry } from './packs/registry.js';
 import type { SystemRegistry } from './systems/registry.js';
 
@@ -40,5 +41,7 @@ export interface AppContext {
   systems: SystemRegistry;
   packs: PackRegistry;
   modules: ModuleRegistry;
+  /** Pacotes instalados pela administração; troca os três registries acima ao recarregar. */
+  packages: PackageManager;
   realtime?: RealtimeNotifier;
 }

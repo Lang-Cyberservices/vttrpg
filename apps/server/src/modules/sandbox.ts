@@ -144,7 +144,6 @@ export class Sandbox {
     rt.setMemoryLimit(limits.memoryBytes);
     // Pilha do QuickJS menor que a do Node: a recursão sem fim vira erro dentro
     // da máquina, e não um estouro da pilha do próprio servidor.
-    rt.setMaxStackSize(256 * 1024);
     rt.setMaxStackSize(512 * 1024);
     const vm = rt.newContext();
     const box = new Sandbox(rt, vm, limits);

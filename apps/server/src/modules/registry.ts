@@ -4,7 +4,7 @@
  * módulo com problema aparece com o motivo e não pode ser ativado.
  */
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   API_VERSION,
@@ -18,6 +18,7 @@ import {
   type ModuleManifest,
   type ModuleStatus,
 } from '@vttrpg/shared';
+import { scanRoots } from '../lib/roots.js';
 
 /** Tamanho máximo do código de servidor de um módulo. */
 export const MAX_SERVER_CODE = 512 * 1024;
@@ -44,25 +45,13 @@ export class ModuleRegistry {
     return new ModuleRegistry(new Map());
   }
 
-  static async load(dir: string, policy: ModulePolicy): Promise<ModuleRegistry> {
+  static async load(
+    roots: string | readonly string[],
+    policy: ModulePolicy,
+  ): Promise<ModuleRegistry> {
     const found = new Map<string, InstalledModule>();
-    let folders: string[];
-    try {
-      folders = (await readdir(dir, { withFileTypes: true }))
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
-        .sort();
-    } catch {
-      return new ModuleRegistry(found);
-    }
-    for (const folder of folders) {
-      let raw: string;
-      try {
-        raw = await readFile(join(dir, folder, 'module.json'), 'utf8');
-      } catch {
-        continue;
-      }
-      const mod = ModuleRegistry.inspect(folder, join(dir, folder), raw, policy);
+    for (const { folder, dir, raw } of await scanRoots(roots, 'module.json')) {
+      const mod = ModuleRegistry.inspect(folder, dir, raw, policy);
       if (mod.status === 'ok' && mod.manifest?.server && policy.allowServer) {
         const file = join(mod.dir, mod.manifest.server);
         const info = await stat(file).catch(() => null);

@@ -1,0 +1,33 @@
+{
+  "id": "lembrete-iniciativa",
+  "name": { "pt-BR": "Lembrete de iniciativa", "en": "Initiative reminder" },
+  "description": {
+    "pt-BR": "Quando um combate começa, escreve no chat um lembrete para todos rolarem iniciativa.",
+    "en": "When combat starts, posts a reminder in chat for everyone to roll initiative."
+  },
+  "version": "1.0.0",
+  "apiVersion": "^1.0.0",
+  "minPlatformVersion": "0.8.0",
+  "license": "MIT",
+  "authors": ["vttrpg"],
+  "url": "https://example.com/vttrpg/lembrete-iniciativa",
+  "kinds": ["gm-tool"],
+  "capabilities": [
+    {
+      "id": "chat:write",
+      "reason": {
+        "pt-BR": "Escrever o lembrete no chat.",
+        "en": "Post the reminder in chat."
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "mensagem",
+      "type": "text",
+      "label": { "pt-BR": "Mensagem", "en": "Message" },
+      "default": "⚔ O combate começou: rolem iniciativa!"
+    }
+  ],
+  "server": "server.js"
+}

@@ -14,3 +14,5 @@ coverage/
 playwright-report/
 test-results/
 backups/
+catalog/dist/
+apps/server/.cache/

@@ -6,7 +6,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { eq } from 'drizzle-orm';
-import { Unzip, UnzipInflate } from 'fflate';
 import {
   CAMPAIGN_EXPORT_VERSION,
   CORE_VERSION,
@@ -40,11 +39,12 @@ import {
   tokens,
   walls,
 } from '../db/schema.js';
-import { AppError, badRequest } from '../http/errors.js';
+import { AppError } from '../http/errors.js';
 import { contentHash } from '../packs/registry.js';
 import { MAX_MODULE_STORE } from '../services/modules.js';
 import { detectImage } from '../services/assets.js';
 import { writeLinks } from '../services/journal.js';
+import { readZipStream } from '../lib/zip.js';
 import { FILES, ManifestSchema, REQUIRED_FILES, type FileData, type FileName } from './format.js';
 
 const MAX_ENTRIES = 25_000;
@@ -57,95 +57,28 @@ export interface ZipContents {
 }
 
 /** Descompacta em streaming, recusando nomes estranhos, excesso de arquivos e de bytes. */
-export function readZip(stream: Readable, maxBytes: number): Promise<ZipContents> {
-  return new Promise((resolve, reject) => {
-    const json = new Map<string, string>();
-    const assetsOut = new Map<string, Buffer>();
-    let entries = 0;
-    let total = 0;
-    let jsonBytes = 0;
-    let failed = false;
-    let pending = 0;
-    let ended = false;
-    const fail = (err: Error) => {
-      if (failed) return;
-      failed = true;
-      stream.destroy();
-      reject(err);
-    };
-    const finish = () => {
-      if (!failed && ended && pending === 0) resolve({ json, assets: assetsOut });
-    };
-
-    const unzip = new Unzip((file) => {
-      if (failed) return;
-      if (++entries > MAX_ENTRIES) return fail(badRequest('Arquivos demais no zip'));
-      const name = file.name;
-      if (name.endsWith('/')) return; // pasta
-      const isJson = name === 'manifest.json' || name in FILES;
-      const isAsset = ASSET_NAME.test(name);
-      if (!isJson && !isAsset) return; // ignorado (nada é gravado pelo nome)
-      if (json.has(name) || assetsOut.has(name))
-        return fail(badRequest(`'${name}' repetido no zip`));
-      const limit = isJson ? MAX_JSON_BYTES : MAX_ASSET_BYTES;
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      pending++;
-      file.ondata = (err, chunk, final) => {
-        if (failed) return;
-        if (err) return fail(badRequest(`Zip corrompido em '${name}'`));
-        size += chunk.length;
-        total += chunk.length;
-        if (size > limit || total > maxBytes * 2) {
-          return fail(new AppError(413, 'too_large', `Conteúdo grande demais ('${name}')`));
-        }
-        if (isJson) {
-          jsonBytes += chunk.length;
-          if (jsonBytes > MAX_JSON_BYTES) {
-            return fail(new AppError(413, 'too_large', 'Dados grandes demais'));
-          }
-        }
-        chunks.push(chunk);
-        if (final) {
-          const buf = Buffer.concat(chunks);
-          if (isJson) json.set(name, buf.toString('utf8'));
-          else assetsOut.set(name, buf);
-          pending--;
-          finish();
-        }
-      };
-      try {
-        file.start();
-      } catch {
-        fail(badRequest(`Compressão não suportada em '${name}'`));
-      }
-    });
-    unzip.register(UnzipInflate);
-    let received = 0;
-    stream.on('data', (chunk: Buffer) => {
-      if (failed) return;
-      received += chunk.length;
-      if (received > maxBytes) {
-        return fail(new AppError(413, 'too_large', 'Arquivo maior que o permitido'));
-      }
-      try {
-        unzip.push(chunk);
-      } catch {
-        fail(badRequest('Arquivo não é um zip válido'));
-      }
-    });
-    stream.on('end', () => {
-      if (failed) return;
-      try {
-        unzip.push(new Uint8Array(0), true);
-      } catch {
-        return fail(badRequest('Arquivo não é um zip válido'));
-      }
-      ended = true;
-      finish();
-    });
-    stream.on('error', (err) => fail(err));
+export async function readZip(stream: Readable, maxBytes: number): Promise<ZipContents> {
+  const isJson = (name: string) => name === 'manifest.json' || name in FILES;
+  let jsonBytes = 0;
+  const files = await readZipStream(stream, {
+    maxBytes,
+    maxEntries: MAX_ENTRIES,
+    maxTotalBytes: maxBytes * 2,
+    limitFor: (name) =>
+      isJson(name) ? MAX_JSON_BYTES : ASSET_NAME.test(name) ? MAX_ASSET_BYTES : null,
+    onChunk: (name, bytes) => {
+      if (!isJson(name)) return;
+      jsonBytes += bytes;
+      if (jsonBytes > MAX_JSON_BYTES) return new AppError(413, 'too_large', 'Dados grandes demais');
+    },
   });
+  const json = new Map<string, string>();
+  const assetsOut = new Map<string, Buffer>();
+  for (const [name, buf] of files) {
+    if (isJson(name)) json.set(name, buf.toString('utf8'));
+    else assetsOut.set(name, buf);
+  }
+  return { json, assets: assetsOut };
 }
 
 export interface CheckedImport {

@@ -25,6 +25,12 @@ export const router = createRouter({
     },
     { path: '/account', name: 'account', component: () => import('./views/AccountView.vue') },
     {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('./views/AdminView.vue'),
+      meta: { admin: true },
+    },
+    {
       path: '/join/:code',
       name: 'join',
       component: () => import('./views/JoinView.vue'),
@@ -54,5 +60,6 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { next: to.fullPath } };
   }
   if ((to.name === 'login' || to.name === 'register') && auth.user) return { name: 'campaigns' };
+  if (to.meta.admin && !auth.user?.isAdmin) return { name: 'campaigns' };
   return true;
 });

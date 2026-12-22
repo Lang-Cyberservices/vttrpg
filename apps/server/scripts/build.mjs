@@ -7,9 +7,15 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const external = Object.keys(pkg.dependencies ?? {}).filter((d) => !d.startsWith('@vttrpg/'));
 
 await build({
-  entryPoints: ['src/index.ts', 'src/db/migrate.ts'],
+  // A CLI fica na raiz de dist/, na mesma profundidade de index.js: os caminhos
+  // dos pacotes embutidos (src/paths.ts) são relativos ao arquivo.
+  entryPoints: {
+    index: 'src/index.ts',
+    'db/migrate': 'src/db/migrate.ts',
+    'db/admin': 'src/db/admin.ts',
+    vttrpg: 'src/cli/vttrpg.ts',
+  },
   outdir: 'dist',
-  outbase: 'src',
   bundle: true,
   platform: 'node',
   target: 'node24',

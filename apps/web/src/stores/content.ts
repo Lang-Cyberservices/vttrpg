@@ -59,6 +59,7 @@ export const useContentStore = defineStore('content', () => {
       if (!s) return;
       s.on('document:changed', (p) => upsertDocument(p.document));
       s.on('document:removed', (p) => dropDocument(p.id));
+      s.on('packages:changed', () => void loadSources().catch(() => undefined));
       s.on('compendium:changed', (p) => {
         changedSource.value = { source: p.source, n: ++changes };
         void loadSources().catch(() => undefined);

@@ -160,3 +160,72 @@ export async function moduleFetch(
     req.end();
   });
 }
+
+/**
+ * Baixa um arquivo binário (catálogo de pacotes): só https na 443, sem IP
+ * literal nem endereço interno (conferido no DNS), até 3 redirecionamentos,
+ * cada um conferido de novo, e com tamanho máximo.
+ */
+export async function safeDownload(
+  url: string,
+  maxBytes: number,
+  timeoutMs = 30_000,
+  redirects = 3,
+): Promise<Buffer> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new NetError('Endereço inválido');
+  }
+  if (target.protocol !== 'https:') throw new NetError('Só https é permitido');
+  if (target.username || target.password) throw new NetError('Endereço com credenciais');
+  if (target.port && target.port !== '443') throw new NetError('Só a porta 443');
+  if (isIP(target.hostname)) throw new NetError('Use um nome de host, não um IP');
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const req = request(
+      target,
+      {
+        method: 'GET',
+        headers: { 'user-agent': 'vttrpg-catalog' },
+        lookup: safeLookup,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          res.resume();
+          if (redirects <= 0) return reject(new NetError('Redirecionamentos demais'));
+          const next = new URL(res.headers.location, target).toString();
+          safeDownload(next, maxBytes, timeoutMs, redirects - 1).then(resolve, reject);
+          return;
+        }
+        if (status !== 200) {
+          res.resume();
+          return reject(new NetError(`Resposta ${status}`));
+        }
+        const declared = Number(res.headers['content-length'] ?? 0);
+        if (declared > maxBytes) {
+          req.destroy(new NetError('Arquivo grande demais'));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > maxBytes) {
+            req.destroy(new NetError('Arquivo grande demais'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on('end', () => resolve(Buffer.concat(chunks)));
+        res.on('error', reject);
+      },
+    );
+    req.on('timeout', () => req.destroy(new NetError('O download demorou demais')));
+    req.on('error', (err) => reject(err instanceof NetError ? err : new NetError(err.message)));
+    req.end();
+  });
+}

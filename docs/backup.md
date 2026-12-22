@@ -7,7 +7,7 @@ Uma instalação tem dois lugares com dados:
 
 Um backup só está completo com os dois, feitos perto um do outro. Redis guarda só sessões e o pub/sub do Socket.IO: não precisa de backup (as pessoas só precisam entrar de novo).
 
-Os pacotes de conteúdo (`packs/`) e os sistemas (`systems/`) são arquivos da instalação: guarde-os junto com o código ou a imagem que você usa.
+Os pacotes embutidos (`systems/`, `modules/`, `packs/`) são arquivos da instalação: guarde-os junto com o código ou a imagem que você usa. Os **pacotes instalados** pela página Administração ficam no armazenamento (`packages/<sha256>.zip`) e na tabela `installed_packages`, então entram no backup do banco e do armazenamento; o cache `PACKAGES_CACHE_DIR` não precisa de backup.
 
 ## Produção
 

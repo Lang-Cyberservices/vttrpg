@@ -138,6 +138,15 @@ migrate-generate: ## Gera uma migração a partir do schema (ex.: make migrate-g
 seed: migrate ## Popula o banco de dev com dados de exemplo
 	$(NPM) run db:seed -w @vttrpg/server
 
+.PHONY: catalog
+catalog: ## Monta o catálogo de desenvolvimento em catalog/dist/ (pacotes de exemplo)
+	./catalog/build-dev.sh
+
+.PHONY: admin
+admin: ## Torna uma conta administradora da instância (ex.: make admin email=voce@exemplo.com)
+	@test -n "$(email)" || (echo "Informe email=..." && exit 2)
+	$(NPM) run admin -w @vttrpg/server -- $(email)
+
 ##@ Limpeza
 
 .PHONY: clean

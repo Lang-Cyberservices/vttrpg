@@ -27,6 +27,7 @@ export async function testConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): Pr
     REDIS_URL: TEST_REDIS_URL,
     STORAGE_DRIVER: 'local',
     LOCAL_STORAGE_DIR: await mkdtemp(join(tmpdir(), 'vttrpg-assets-')),
+    PACKAGES_CACHE_DIR: await mkdtemp(join(tmpdir(), 'vttrpg-pkgcache-')),
     WEB_ORIGIN: 'http://localhost:5180',
     ...overrides,
   });
@@ -45,6 +46,8 @@ export async function startTestServer(
   const handle = await createServer(await testConfig(overrides));
   await resetDatabase(handle);
   await handle.ctx.redis.flushdb();
+  // Pacotes instalados por um teste anterior somem com o banco limpo.
+  await handle.ctx.packages.reload();
   await handle.app.listen({ host: '127.0.0.1', port: 0 });
   const address = handle.app.server.address();
   const port = typeof address === 'object' && address ? address.port : 0;

@@ -12,7 +12,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M5 Combate e inventário              | ✅ concluído | Fase 3 da spec                                                 |
 | M6 Compêndios, diário, import/export | ✅ concluído | Fases 4, 12 e 15 da spec                                       |
 | M7 Módulos e SDK                     | ✅ concluído | Fase 5 da spec                                                 |
-| M8 Ecossistema                       |              | Fase 6 da spec                                                 |
+| M8 Ecossistema                       | ✅ concluído | Fase 6 da spec                                                 |
 
 ## M0 — Fundação ✅
 
@@ -362,7 +362,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
   - estado com motivo: `ok`, `invalid`, `incompatible`, `missing-dependency`, `disabled` (o administrador desliga código de servidor ou rede com `MODULES_ALLOW_SERVER` e `MODULES_ALLOW_NET`);
   - por campanha (migração `0008`): o mestre ativa aprovando exatamente as capacidades pedidas, com os motivos (RN-114); versão nova que pede mais, sistema incompatível, dependência ausente ou 5 falhas seguidas deixam o módulo **parado** com o motivo; desativar recusa enquanto um dependente estiver ativo;
   - `module_store`: até 1 MB de dados por módulo e campanha.
-- **Código de servidor isolado (RN-116):** QuickJS em WASM (`quickjs-emscripten`), uma instância por (campanha, módulo) e por processo, criada no primeiro evento e descartada após 10 min ociosa ou quando muda versão, capacidades ou configurações. Limites: 32 MB, 100 ms de CPU por entrada, 5 s por chamada, 20 chamadas pendentes, pilha de 256 KB. Sem `require`, `process`, `fetch` nem disco; só `vtt` e `console`. O módulo age como o mestre que o ativou, e só pelos nomes da API cobertos pelas capacidades. Uma instância interrompida é abandonada (o runtime pode ficar inconsistente). Logs nas últimas 200 linhas por módulo (Redis).
+- **Código de servidor isolado (RN-116):** QuickJS em WASM (`quickjs-emscripten`), uma instância por (campanha, módulo) e por processo, criada no primeiro evento e descartada após 10 min ociosa ou quando muda versão, capacidades ou configurações. Limites: 32 MB, 100 ms de CPU por entrada, 5 s por chamada, 20 chamadas pendentes, pilha de 512 KB. Sem `require`, `process`, `fetch` nem disco; só `vtt` e `console`. O módulo age como o mestre que o ativou, e só pelos nomes da API cobertos pelas capacidades. Uma instância interrompida é abandonada (o runtime pode ficar inconsistente). Logs nas últimas 200 linhas por módulo (Redis).
 - **Rede dos módulos (`net`):** só https na porta 443, hosts do manifesto (curinga só para subdomínios), sem credenciais na URL, sem IP literal, DNS conferido contra faixas internas (IPv4/IPv6, inclusive IPv4 mapeado), 5 s, 64 KB de envio, 256 KB de resposta, sem seguir redirecionamentos.
 - **Painéis (iframe):** `GET /modules/:id/files/*` serve só a pasta do módulo (extensões permitidas, nunca `server.js` nem `module.json`); HTML com `Content-Security-Policy: sandbox allow-scripts; connect-src 'none'; ...` e o SDK `/sdk/vtt-client.js` injetado por caminho relativo. O iframe é `sandbox="allow-scripts"` sem `allow-same-origin`: origem opaca, sem cookie, sem rede. A ponte (`apps/web/src/modules/bridge.ts`) confere cada `vtt:call` contra a API pública e as capacidades e chama como o usuário que vê o painel; repassa `chat.message`, `roll.made` (já projetados para ele) e `store.changed`.
 - **Macros (RN-100…103):** tabelas `macros` e `macro_slots`; passos `action`, `roll`, `message`, `modify`, `damage`, `heal`, `consume` e `condition`, cada um uma operação comum com a sessão de quem roda; script no mesmo sandbox, efêmero, com `vtt.api` e `vtt.context` (só o mestre escreve script, a não ser que a campanha ligue `allowPlayerScripts`); macros compartilhadas; barra com 10 atalhos por pessoa (teclas 1…0).
@@ -384,12 +384,39 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 ### Pendências conhecidas
 
 - Ganchos que vetam operações antes de acontecerem (hoje os eventos só avisam depois).
-- Catálogo e instalação de módulos pela interface (M8); hoje o administrador copia a pasta e reinicia.
+- ~~Catálogo e instalação de módulos pela interface~~: entregue no M8.
 - Painéis que alteram a ficha ou o mapa por dentro; painéis em janela flutuante.
 - Eventos de token e ator para os painéis (hoje só chat, rolagens e dados do módulo).
 - O cache de módulos ativos dura 3 s em outros processos: uma desativação pode levar esse tempo para valer em todos.
 - O navegador embutido do app de desenvolvimento bloqueia iframes isolados; em navegadores comuns funciona (verificado com Chrome headless).
 
-## M8 — Ecossistema (Fase 6 da spec)
+## M8 — Ecossistema (Fase 6 da spec) ✅
 
-Catálogo de sistemas, módulos e conteúdo, documentação para desenvolvedores, guia de contribuição, processo de publicação e testes de compatibilidade.
+Catálogo de sistemas, módulos e conteúdo, documentação para desenvolvedores, guia de contribuição, processo de publicação e testes de compatibilidade (seções 23 e 24 da spec: instalar módulos comunitários, compartilhar conteúdo, contribuir sem mexer no núcleo).
+
+**Critério de pronto:** o administrador instala, atualiza e remove um sistema, módulo ou pacote de conteúdo pela interface, de um catálogo ou de um zip, sem reiniciar e em todos os processos; uma versão incompatível é recusada com o motivo; um compêndio vira um pacote que outra instância instala; a CLI verifica, empacota e monta catálogos, e o CI do repositório roda o teste de compatibilidade em tudo o que vem embutido.
+
+### O que foi entregue
+
+- **Formato de pacote:** um zip com um manifesto (`system.json`, `module.json` ou `pack.json`) na raiz, ou numa única pasta. Limites de 50 MB compactado, 100 MB descompactado, 2.000 arquivos e 20 MB por arquivo; extensões e nomes em lista fechada (`isSafePackagePath`), sem `..`, links nem caminhos absolutos. O leitor de zip com limites foi extraído do import de campanha (`apps/server/src/lib/zip.ts`) sem mudar o comportamento dele.
+- **Pacotes instalados sem reiniciar:** tabela `installed_packages` (migração `0009_m8_pacotes`) e zip no armazenamento (`packages/<sha256>.zip`). Cada processo descompacta num cache endereçado pelo conteúdo (`PACKAGES_CACHE_DIR`), refaz os três registries com as raízes `[embutida, instalados]` e troca `ctx.systems`, `ctx.modules` e `ctx.packs` de uma vez. Um instalado com o mesmo id substitui o embutido; remover volta ao embutido. O sinal `vtt-pkg:<env>` no Redis faz todos os processos recarregarem; as máquinas QuickJS são descartadas e os clientes recebem `packages:changed`.
+- **Regras (RN-025, RN-113, RN-115):** instalar valida o pacote contra o núcleo, a API, o sistema e as dependências, e recusa se ele ou outro pacote ficaria inutilizável. Atualização incompatível nunca é aplicada. Remover sistema em uso sem embutido para voltar é recusado (com a lista de campanhas); remover módulo ativo pede confirmação. Nas campanhas valem as confirmações do M3 (versão do sistema) e do M7 (capacidades novas).
+- **Catálogo:** índice JSON (`CatalogIndexSchema`, formato 1) em `CATALOG_URLS` (`https://` ou `file:`), com cache de 10 min no Redis. URLs relativas ao índice; zips só por https, com a checagem de rede dos módulos (sem endereço interno depois do DNS, redirecionamentos reconferidos), tamanho máximo e sha256 conferido antes de abrir. A lista mostra versão instalada, última compatível, atualização disponível e o motivo de cada versão incompatível.
+- **Administração:** rotas `/admin/packages` e `/admin/catalog` só para `users.is_admin`; `make admin email=…` marca o administrador. Página **Administração** com abas Instalados, Catálogo (confirmação mostra licença, autores e capacidades) e Enviar pacote (relatório antes de instalar).
+- **Compartilhar conteúdo:** `POST /compendiums/:id/export-pack` transforma um compêndio (da campanha, pelo mestre, ou pessoal, pelo dono) num pacote de conteúdo com chaves estáveis (`slug-<id>`), imagens em `images/` e o sistema com faixa `>=atual <próxima major>`. Botão **Exportar como pacote** na aba Compêndios, com licença obrigatória.
+- **CLI `vttrpg`:** `check` (formato, manifesto, compatibilidade, entradas contra o sistema e teste de fumaça do código de servidor no sandbox com API falsa que recusa chamadas fora das capacidades), `pack` (zip determinístico, sha256 e entrada do índice), `catalog build` e `catalog check`.
+- **Teste de compatibilidade contínuo:** `apps/server/test/compat.test.ts` roda o `check` em todos os pacotes de `systems/`, `modules/`, `packs/` e `catalog/packages/`.
+- **Documentação:** `CONTRIBUTING.md`, [developers.md](developers.md), [publishing.md](publishing.md) (formato, versões, CLI, índice, repositório de catálogo e lista de revisão), [admin.md](admin.md) e [catalog/README.md](../catalog/README.md). `CORE_VERSION` passou a 0.8.0; `API_VERSION` continua 1.0.0.
+
+### Decisões e desvios
+
+- O catálogo de dev não tem `catalog/entries/` versionado: `make catalog` empacota os pacotes do repositório em `catalog/dist/` (fora do git) e monta o índice. O modelo do repositório de catálogo público está em `catalog/README.md`.
+- O `check` do código de servidor usa eventos de exemplo: uma exceção que dependa dos dados vira aviso, não erro; laço, estouro de tempo e chamada sem capacidade reprovam.
+- A pilha do sandbox ficou em 512 KB (o código chamava 256 KB e depois 512 KB; a documentação dizia 256).
+
+### Pendências conhecidas
+
+- Assinatura dos índices e dos zips (hoje a confiança é o https do catálogo mais o sha256).
+- Mercado de conteúdo (P3), avaliações e estatísticas de instalação no catálogo.
+- Publicar a CLI no npm (hoje roda a partir do repositório ou do build do servidor).
+- Atualização automática: o administrador decide cada atualização.

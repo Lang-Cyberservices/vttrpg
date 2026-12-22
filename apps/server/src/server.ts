@@ -8,9 +8,7 @@ import { attachRealtime } from './realtime/io.js';
 import type { IoServer } from './realtime/types.js';
 import { createRedis } from './redis.js';
 import { createStorage } from './storage/storage.js';
-import { ModuleRegistry } from './modules/registry.js';
-import { PackRegistry } from './packs/registry.js';
-import { SystemRegistry } from './systems/registry.js';
+import { PackageManager } from './packages/manager.js';
 
 export interface ServerHandle {
   app: FastifyInstance;
@@ -27,25 +25,25 @@ export async function createServer(config: Config): Promise<ServerHandle> {
   });
   await redis.connect().catch(() => undefined);
 
-  const systems = await SystemRegistry.load(config.SYSTEMS_DIR);
-  const modules = await ModuleRegistry.load(config.MODULES_DIR, {
-    allowServer: config.MODULES_ALLOW_SERVER,
-    allowNet: config.MODULES_ALLOW_NET,
-  });
+  const storage = await createStorage(config);
+  const packages = new PackageManager({ config, db: dbHandle.db, redis, storage });
+  const set = await packages.load();
   const ctx: AppContext = {
     config,
     db: dbHandle.db,
     redis,
     sessions: new SessionStore(redis, config.SESSION_TTL_DAYS * 24 * 3600),
-    storage: await createStorage(config),
-    systems,
-    packs: await PackRegistry.load(config.PACKS_DIR, systems, modules.packDirs()),
-    modules,
+    storage,
+    ...set,
+    packages,
   };
+  packages.attach(ctx);
 
   const app = await buildApp(ctx);
+  packages.log = (msg) => app.log.warn(msg);
   const io = await attachRealtime(app, ctx);
   app.addHook('onClose', async () => {
+    packages.close();
     redis.disconnect();
     await dbHandle.close();
   });

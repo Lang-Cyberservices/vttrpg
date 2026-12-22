@@ -96,6 +96,8 @@ export const useModulesStore = defineStore('modules', () => {
       macros.value = [];
       if (!s) return;
       s.on('modules:changed', () => void loadModules().catch(() => undefined));
+      // Pacotes instalados ou removidos pela administração (M8).
+      s.on('packages:changed', () => void loadModules().catch(() => undefined));
       s.on('module:store', (p) =>
         fire({ name: 'store.changed', data: { key: p.key }, moduleId: p.moduleId }),
       );

@@ -75,6 +75,10 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
   } as Omit<Kit, 'modules'> as Kit;
   kit.modules = new ModuleRuntime(kit);
   const stopAutomations = startAutomations(kit);
+  ctx.packages.onReload = () => {
+    kit.modules.invalidateAll();
+    io.emit('packages:changed', {});
+  };
 
   // Mudanças feitas por HTTP (papéis, remoção, arquivamento) refletem na hora
   // em quem está conectado: sem isso, um mestre rebaixado continuaria na sala
@@ -143,6 +147,7 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
   app.addHook('onClose', async () => {
     stopSweeper();
     stopAutomations();
+    ctx.packages.onReload = null;
     kit.modules.stop();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     pub.disconnect();

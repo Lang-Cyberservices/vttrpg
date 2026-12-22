@@ -100,6 +100,14 @@ export class ModuleRuntime {
   }
 
   /** Algo mudou nos módulos da campanha: relê a lista e recria as máquinas afetadas. */
+  /** Pacotes recarregados: todas as máquinas recomeçam com o código novo. */
+  invalidateAll(): void {
+    this.activeCache.clear();
+    this.failures.clear();
+    for (const inst of this.instances.values()) inst.sandbox.dispose();
+    this.instances.clear();
+  }
+
   invalidate(campaignId: number, moduleId?: string): void {
     this.activeCache.delete(campaignId);
     for (const key of this.failures.keys()) {

@@ -356,6 +356,8 @@ export interface ServerToClientEvents {
   'compendium:changed': (p: { source: string; deleted?: boolean }) => void;
   /** Módulos ativados, desativados, pausados ou reconfigurados: a mesa recarrega a lista. */
   'modules:changed': (p: { moduleId: string }) => void;
+  /** Pacotes instalados mudaram (sistemas, módulos, conteúdo): recarregar listas. */
+  'packages:changed': (p: Record<string, never>) => void;
   /** Um módulo gravou uma chave (para os painéis do módulo relerem). */
   'module:store': (p: { moduleId: string; key: string }) => void;
   /** Macros da campanha mudaram (criadas, editadas, apagadas, compartilhadas). */

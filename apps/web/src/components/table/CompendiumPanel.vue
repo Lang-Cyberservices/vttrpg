@@ -5,6 +5,7 @@ import type { EntryDto, EntryKind, EntrySummaryDto, FieldDef, SheetValues } from
 import { useLocalized } from '../../composables/localized.js';
 import { renderMarkdown } from '../../game/markdown.js';
 import { ENTRY_DRAG_TYPE, useContentStore, type EntryDrag } from '../../stores/content.js';
+import { useAuthStore } from '../../stores/auth.js';
 import { useTableStore } from '../../stores/table.js';
 
 const props = defineProps<{ viewCenter: () => { x: number; y: number } }>();
@@ -12,6 +13,7 @@ const { t } = useI18n();
 const L = useLocalized();
 const table = useTableStore();
 const content = useContentStore();
+const auth = useAuthStore();
 
 const source = ref('');
 const kind = ref<EntryKind | ''>('');
@@ -253,6 +255,75 @@ function renameCompendium(): Promise<void> {
     content.updateCompendium(compendiumId.value!, Number(c.version), { name: name.trim() }),
   );
 }
+// Compartilhar conteúdo: o compêndio vira um zip de pacote (M8).
+const exporting = ref(false);
+const exportForm = ref({ id: '', version: '1.0.0', license: '', attribution: '', authors: '' });
+function startExport(): void {
+  const c = current.value;
+  if (!c) return;
+  const slug = L(c.name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  exportForm.value = {
+    id: /^[a-z]/.test(slug) ? slug : `pacote-${slug || 'novo'}`,
+    version: '1.0.0',
+    license: exportForm.value.license,
+    attribution: exportForm.value.attribution,
+    authors: exportForm.value.authors || (auth.user?.displayName ?? ''),
+  };
+  exporting.value = true;
+}
+function exportPack(): Promise<void> {
+  const c = current.value;
+  if (!c || compendiumId.value === null) return Promise.resolve();
+  const f = exportForm.value;
+  return run(async () => {
+    const res = await fetch(`/api/compendiums/${compendiumId.value}/export-pack`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: f.id.trim(),
+        name: L(c.name),
+        version: f.version.trim(),
+        license: f.license.trim(),
+        ...(f.attribution.trim() ? { attribution: f.attribution.trim() } : {}),
+        authors: f.authors
+          .split(',')
+          .map((a) => a.trim())
+          .filter(Boolean),
+      }),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        details?: { errors?: string[] } | unknown[];
+      };
+      const extra =
+        body.details && !Array.isArray(body.details) && body.details.errors
+          ? `: ${body.details.errors.join('; ')}`
+          : '';
+      throw new Error((body.message ?? res.statusText) + extra);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${f.id.trim()}-${f.version.trim()}.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    exporting.value = false;
+    const skipped = Number(res.headers.get('X-Pack-Skipped') ?? 0);
+    info.value = t('game.compendium.exported', {
+      n: Number(res.headers.get('X-Pack-Entries') ?? 0),
+    });
+    if (skipped) info.value += ' ' + t('game.compendium.exportSkipped', { n: skipped });
+  });
+}
 function deleteCompendium(): Promise<void> {
   if (compendiumId.value === null || !confirm(t('common.confirmDelete'))) {
     return Promise.resolve();
@@ -335,10 +406,44 @@ function deleteEntry(e: EntryDto): Promise<void> {
           <input type="checkbox" :checked="!!current.playerVisible" @change="togglePlayerVisible" />
           {{ t('game.compendium.playerVisible') }}
         </label>
+        <button type="button" class="secondary small" @click="startExport">
+          {{ t('game.compendium.exportPack') }}
+        </button>
         <button type="button" class="secondary small danger" @click="deleteCompendium">
           {{ t('game.compendium.deleteSource') }}
         </button>
       </div>
+      <form v-if="exporting" class="stack export-form" @submit.prevent="exportPack">
+        <p class="muted">{{ t('game.compendium.exportHint') }}</p>
+        <div class="row wrap">
+          <label class="grow">
+            {{ t('game.compendium.packId') }}
+            <input v-model="exportForm.id" required pattern="[a-z][a-z0-9\-]{1,40}" class="mono" />
+          </label>
+          <label>
+            {{ t('game.compendium.packVersion') }}
+            <input v-model="exportForm.version" required pattern="\d+\.\d+\.\d+" class="mono ver" />
+          </label>
+        </div>
+        <label>
+          {{ t('game.compendium.packLicense') }}
+          <input v-model="exportForm.license" required maxlength="100" placeholder="CC-BY-4.0" />
+        </label>
+        <label>
+          {{ t('game.compendium.packAuthors') }}
+          <input v-model="exportForm.authors" required maxlength="400" />
+        </label>
+        <label>
+          {{ t('game.compendium.packAttribution') }}
+          <textarea v-model="exportForm.attribution" rows="2" maxlength="2000" />
+        </label>
+        <div class="row">
+          <button type="submit" class="small">{{ t('game.compendium.exportDownload') }}</button>
+          <button type="button" class="secondary small" @click="exporting = false">
+            {{ t('common.cancel') }}
+          </button>
+        </div>
+      </form>
     </details>
 
     <div v-if="current" class="row">
@@ -600,5 +705,12 @@ function deleteEntry(e: EntryDto): Promise<void> {
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+.export-form {
+  margin-top: 0.5rem;
+  gap: 0.4rem;
+}
+.export-form .ver {
+  width: 6rem;
 }
 </style>

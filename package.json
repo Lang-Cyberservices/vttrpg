@@ -21,7 +21,8 @@
     "test:integration": "vitest run --project integration",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "vttrpg": "npm run vttrpg --silent -w @vttrpg/server --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
