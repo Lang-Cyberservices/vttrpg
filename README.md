@@ -50,14 +50,14 @@ Abra http://localhost:5180, crie uma conta e uma campanha, gere um convite e man
 
 > O Docker é **apenas para desenvolvimento**. As senhas são fixas e públicas, e em produção o banco não roda em Docker. Os containers não têm política de restart: depois de um reboot, rode `make up` de novo.
 
-| Serviço      | Endereço no host                                    | Credenciais                                            |
-| ------------ | --------------------------------------------------- | ------------------------------------------------------ |
-| MariaDB 11.8 | `localhost:3307` (bancos `vttrpg` e `vttrpg_test`)  | `root` / `123root4`                                    |
-| Redis        | `localhost:6380`                                    | —                                                      |
-| MinIO (S3)   | API `localhost:9000`, console http://localhost:9001 | `vttrpg` / `vttrpg-dev-secret`, bucket `vttrpg-assets` |
-| Mailpit      | SMTP `localhost:1025`, UI http://localhost:8025     | —                                                      |
-| API          | http://localhost:3000 (`/health`), porta `API_PORT` | —                                                      |
-| Web          | http://localhost:5180 (proxy `/api` → API)          | —                                                      |
+| Serviço       | Endereço no host                                    | Credenciais                                            |
+| ------------- | --------------------------------------------------- | ------------------------------------------------------ |
+| MariaDB 10.11 | `localhost:3307` (bancos `vttrpg` e `vttrpg_test`)  | `root` / `123root4`                                    |
+| Redis         | `localhost:6380`                                    | —                                                      |
+| MinIO (S3)    | API `localhost:9000`, console http://localhost:9001 | `vttrpg` / `vttrpg-dev-secret`, bucket `vttrpg-assets` |
+| Mailpit       | SMTP `localhost:1025`, UI http://localhost:8025     | —                                                      |
+| API           | http://localhost:3000 (`/health`), porta `API_PORT` | —                                                      |
+| Web           | http://localhost:5180 (proxy `/api` → API)          | —                                                      |
 
 Todas as portas escutam só em `127.0.0.1`, para que as senhas fixas não fiquem expostas na rede. As portas do host saem do `.env`. O MariaDB e o Redis usam 3307 e 6380 porque 3306 e 6379 costumam estar ocupadas por outros projetos.
 

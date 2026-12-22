@@ -14,7 +14,7 @@
 └───────────────────────────────────────────┘        │  └─ persistência: Drizzle ORM                │
                                                      └───────┬──────────────┬─────────────┬────────┘
                                                              │              │             │
-                                                         MariaDB 11.8    Redis        S3 / disco
+                                                         MariaDB 10.11   Redis        S3 / disco
                                                        (fonte da     (pub/sub,       (mapas,
                                                         verdade)      sessões)        imagens)
 ```
@@ -88,10 +88,10 @@ Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são
 
 ## Persistência
 
-- MariaDB 11.8 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema. O acesso usa o driver `mysql2` com o dialeto mysql do Drizzle; as colunas JSON usam o tipo próprio de `apps/server/src/db/json.ts` (ver ADR 0003).
+- MariaDB 10.11 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema. O acesso usa o driver `mysql2` com o dialeto mysql do Drizzle; as colunas JSON usam o tipo próprio de `apps/server/src/db/json.ts` (ver ADR 0003). O app fixa `time_zone = +00:00` em cada conexão, então o fuso global do servidor não importa.
 - As migrações são versionadas com drizzle-kit (`apps/server/drizzle/`) e aplicadas por `make migrate` (RNF-010). **Nunca edite uma migração já aplicada**: gere uma nova com `make migrate-generate name=...`.
 - Os agregados editáveis têm uma coluna `version` para escrita otimista (RNF-005).
-- Em dev, o banco roda em Docker. **Em produção não**: aponte `DATABASE_URL` para um MariaDB (11.4 ou mais novo) gerenciado ou instalado no host.
+- Em dev, o banco roda em Docker. **Em produção não**: aponte `DATABASE_URL` para um MariaDB (10.11 ou mais novo) gerenciado ou instalado no host. O servidor pode ser compartilhado com outros schemas: crie só o banco (`utf8mb4`, collation `utf8mb4_unicode_520_ci`) e um usuário com acesso a ele.
 
 ## Hospedagem
 

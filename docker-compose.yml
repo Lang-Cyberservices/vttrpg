@@ -6,16 +6,17 @@ name: vttrpg
 
 services:
   mariadb:
-    image: mariadb:11.8
+    image: mariadb:10.11
     container_name: vttrpg-mariadb
     environment:
       MARIADB_ROOT_PASSWORD: 123root4
       MARIADB_DATABASE: vttrpg
-      TZ: UTC
     command:
       - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_uca1400_ai_ci
-      - --default-time-zone=+00:00
+      - --collation-server=utf8mb4_unicode_520_ci
+      # Fora de UTC de propósito, como um servidor compartilhado: o app fixa UTC em cada
+      # conexão (apps/server/src/db/client.ts) e os testes pegam se isso quebrar.
+      - --default-time-zone=-03:00
     ports:
       - '127.0.0.1:${MYSQL_PORT:-3307}:3306'
     volumes:
