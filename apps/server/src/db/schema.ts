@@ -6,7 +6,6 @@ import {
   double,
   int,
   index,
-  json,
   mediumtext,
   mysqlEnum,
   uniqueIndex,
@@ -15,6 +14,7 @@ import {
   text,
   varchar,
 } from 'drizzle-orm/mysql-core';
+import { json } from './json.js';
 import {
   CAMPAIGN_ROLES,
   DOOR_STATES,
@@ -189,12 +189,14 @@ export const scenes = mysqlTable(
     fog: json('fog')
       .$type<FogState>()
       .notNull()
-      .default(sql`(JSON_OBJECT('enabled', false, 'ops', JSON_ARRAY()))`),
+      // Literal JSON, não JSON_OBJECT(..., false): no MariaDB `false` vira o número 0.
+      .default(sql`('{"enabled": false, "ops": []}')`),
     /** Visão dinâmica e luz ambiente (RN-073). */
     vision: json('vision')
       .$type<SceneVision>()
       .notNull()
-      .default(sql`(JSON_OBJECT('enabled', false, 'ambient', 'bright', 'exploration', false))`),
+      // Literal JSON, não JSON_OBJECT(..., false): no MariaDB `false` vira o número 0.
+      .default(sql`('{"enabled": false, "ambient": "bright", "exploration": false}')`),
     /** RN-076: o mestre trava o movimento dos jogadores. */
     movement: mysqlEnum('movement', SCENE_MOVEMENT).notNull().default('free'),
     version: version(),
@@ -394,7 +396,8 @@ export const tokens = mysqlTable(
     vision: json('vision')
       .$type<TokenVision>()
       .notNull()
-      .default(sql`(JSON_OBJECT('enabled', false, 'range', NULL))`),
+      // Literal JSON, não JSON_OBJECT(..., false): no MariaDB `false` vira o número 0.
+      .default(sql`('{"enabled": false, "range": null}')`),
     /** Luz que o token carrega. */
     light: json('light').$type<TokenLight>(),
     /** RN-075: quem vê nome e barras. */

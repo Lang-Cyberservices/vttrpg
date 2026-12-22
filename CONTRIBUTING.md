@@ -11,7 +11,7 @@ Requisitos: Node.js 24, Docker com Compose v2 e GNU Make. Use **npm** (workspace
 
 ```bash
 make install      # dependências + .env
-make up           # MySQL, Redis, MinIO e Mailpit (só para dev)
+make up           # MariaDB, Redis, MinIO e Mailpit (só para dev)
 make migrate
 make dev          # servidor + web em http://localhost:5180
 make admin email=voce@exemplo.com   # depois de criar sua conta: vira administrador

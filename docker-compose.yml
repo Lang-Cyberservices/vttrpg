@@ -5,24 +5,24 @@
 name: vttrpg
 
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: vttrpg-mysql
+  mariadb:
+    image: mariadb:11.8
+    container_name: vttrpg-mariadb
     environment:
-      MYSQL_ROOT_PASSWORD: 123root4
-      MYSQL_DATABASE: vttrpg
+      MARIADB_ROOT_PASSWORD: 123root4
+      MARIADB_DATABASE: vttrpg
       TZ: UTC
     command:
       - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
+      - --collation-server=utf8mb4_uca1400_ai_ci
       - --default-time-zone=+00:00
     ports:
       - '127.0.0.1:${MYSQL_PORT:-3307}:3306'
     volumes:
-      - mysql-data:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+      - mariadb-data:/var/lib/mysql
+      - ./docker/mariadb/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-uroot', '-p123root4', '--silent']
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
       interval: 5s
       timeout: 5s
       retries: 30
@@ -82,6 +82,6 @@ services:
       - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
 
 volumes:
-  mysql-data:
+  mariadb-data:
   redis-data:
   minio-data:

@@ -6,7 +6,7 @@ import { runMigrations } from '../src/db/migrate.js';
 import { createRedis } from '../src/redis.js';
 import { startTestServer, TEST_DB_URL, type TestServer } from './helpers.js';
 
-describe('GET /health (integração com MySQL e Redis)', () => {
+describe('GET /health (integração com MariaDB e Redis)', () => {
   let server: TestServer;
 
   beforeAll(async () => {
@@ -14,12 +14,12 @@ describe('GET /health (integração com MySQL e Redis)', () => {
   });
   afterAll(() => server?.close());
 
-  it('responde ok quando MySQL e Redis estão de pé', async () => {
+  it('responde ok quando MariaDB e Redis estão de pé', async () => {
     const res = await server.app.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(200);
     const body = HealthResponseSchema.parse(res.json());
     expect(body.status).toBe('ok');
-    expect(body.checks.mysql.status).toBe('ok');
+    expect(body.checks.database.status).toBe('ok');
     expect(body.checks.redis.status).toBe('ok');
   });
 
@@ -54,7 +54,7 @@ describe('GET /health (integração com MySQL e Redis)', () => {
       expect(res.statusCode).toBe(503);
       const body = HealthResponseSchema.parse(res.json());
       expect(body.status).toBe('degraded');
-      expect(body.checks.mysql.status).toBe('ok');
+      expect(body.checks.database.status).toBe('ok');
       expect(body.checks.redis.status).toBe('error');
     } finally {
       await degraded.close();

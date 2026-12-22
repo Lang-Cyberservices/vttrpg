@@ -14,6 +14,8 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M7 Módulos e SDK                     | ✅ concluído | Fase 5 da spec                                                 |
 | M8 Ecossistema                       | ✅ concluído | Fase 6 da spec                                                 |
 
+> Depois do M8, o banco passou de MySQL 8.4 para MariaDB 11.8 (ADR 0003). As seções abaixo descrevem cada marco como foi entregue.
+
 ## M0 — Fundação ✅
 
 - Monorepo com npm workspaces (`apps/server`, `apps/web`, `packages/*`).

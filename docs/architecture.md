@@ -14,7 +14,7 @@
 └───────────────────────────────────────────┘        │  └─ persistência: Drizzle ORM                │
                                                      └───────┬──────────────┬─────────────┬────────┘
                                                              │              │             │
-                                                         MySQL 8.4       Redis        S3 / disco
+                                                         MariaDB 11.8    Redis        S3 / disco
                                                        (fonte da     (pub/sub,       (mapas,
                                                         verdade)      sessões)        imagens)
 ```
@@ -88,14 +88,14 @@ Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são
 
 ## Persistência
 
-- MySQL 8.4 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema.
+- MariaDB 11.8 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema. O acesso usa o driver `mysql2` com o dialeto mysql do Drizzle; as colunas JSON usam o tipo próprio de `apps/server/src/db/json.ts` (ver ADR 0003).
 - As migrações são versionadas com drizzle-kit (`apps/server/drizzle/`) e aplicadas por `make migrate` (RNF-010). **Nunca edite uma migração já aplicada**: gere uma nova com `make migrate-generate name=...`.
 - Os agregados editáveis têm uma coluna `version` para escrita otimista (RNF-005).
-- Em dev, o banco roda em Docker. **Em produção não**: aponte `DATABASE_URL` para um MySQL gerenciado ou instalado no host.
+- Em dev, o banco roda em Docker. **Em produção não**: aponte `DATABASE_URL` para um MariaDB (11.4 ou mais novo) gerenciado ou instalado no host.
 
 ## Hospedagem
 
-- **Self-host:** uma imagem (servidor e web estático) mais MySQL. O Redis é opcional com um processo só e obrigatório para escalar. Os assets podem ficar em disco local.
+- **Self-host:** uma imagem (servidor e web estático) mais MariaDB. O Redis é opcional com um processo só e obrigatório para escalar. Os assets podem ficar em disco local.
 - **Serviço central:** vários processos atrás de um balanceador, com Redis (adapter do Socket.IO e sessões) e S3 ou R2 para os assets.
 
 ## Segurança (RNF-006)

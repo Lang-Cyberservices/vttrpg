@@ -24,17 +24,17 @@ export function registerHealthRoutes(
   deps: { db: Database; redis: Redis; version: string },
 ): void {
   app.get('/health', async (_req, reply): Promise<HealthResponse> => {
-    const [mysql, redis] = await Promise.all([
+    const [database, redis] = await Promise.all([
       check(() => deps.db.execute(sql`SELECT 1`)),
       check(() => deps.redis.ping()),
     ]);
-    const ok = mysql.status === 'ok' && redis.status === 'ok';
+    const ok = database.status === 'ok' && redis.status === 'ok';
     reply.code(ok ? 200 : 503);
     return {
       status: ok ? 'ok' : 'degraded',
       version: deps.version,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
-      checks: { mysql, redis },
+      checks: { database, redis },
     };
   });
 }

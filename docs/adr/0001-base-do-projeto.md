@@ -1,6 +1,6 @@
 # ADR 0001 — Base do projeto: começar do zero, portando partes do PlanarAlly
 
-- **Status:** aceita
+- **Status:** aceita (o banco MySQL foi trocado por MariaDB no ADR 0003)
 - **Data:** 2026-12-18
 
 ## Contexto

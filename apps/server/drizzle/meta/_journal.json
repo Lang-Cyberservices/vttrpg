@@ -71,6 +71,13 @@
       "when": 1797900564726,
       "tag": "0009_m8_pacotes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797950844951,
+      "tag": "0010_mariadb_json_bool",
+      "breakpoints": true
     }
   ]
 }

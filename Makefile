@@ -6,7 +6,7 @@ SHELL := /bin/bash
 export
 
 COMPOSE := docker compose
-MYSQL_ROOT_PASSWORD := 123root4
+DB_ROOT_PASSWORD := 123root4
 NPM := npm
 
 .PHONY: help
@@ -18,8 +18,8 @@ help: ## Lista os comandos disponíveis
 ##@ Infraestrutura (Docker, só dev)
 
 .PHONY: up
-up: .env ## Sobe MySQL, Redis, MinIO e Mailpit
-	$(COMPOSE) up -d --wait mysql redis minio mailpit
+up: .env ## Sobe MariaDB, Redis, MinIO e Mailpit
+	$(COMPOSE) up -d --wait mariadb redis minio mailpit
 	$(COMPOSE) up minio-init
 
 .PHONY: down
@@ -27,21 +27,21 @@ down: ## Para e remove os containers (mantém os volumes)
 	$(COMPOSE) down
 
 .PHONY: db-up
-db-up: .env ## Sobe só o MySQL e espera ficar saudável
-	$(COMPOSE) up -d --wait mysql
+db-up: .env ## Sobe só o MariaDB e espera ficar saudável
+	$(COMPOSE) up -d --wait mariadb
 
 .PHONY: test-infra
-test-infra: .env ## Sobe o que os testes de integração usam (MySQL, Redis, MinIO)
-	$(COMPOSE) up -d --wait mysql redis minio
+test-infra: .env ## Sobe o que os testes de integração usam (MariaDB, Redis, MinIO)
+	$(COMPOSE) up -d --wait mariadb redis minio
 
 .PHONY: db-shell
-db-shell: ## Abre o cliente mysql como root no banco vttrpg
-	$(COMPOSE) exec mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) vttrpg
+db-shell: ## Abre o cliente mariadb como root no banco vttrpg
+	$(COMPOSE) exec mariadb mariadb -uroot -p$(DB_ROOT_PASSWORD) vttrpg
 
 .PHONY: backup
 backup: ## Backup do ambiente de dev (banco + assets do MinIO) em backups/<data>/
 	@set -euo pipefail; dir="backups/$$(date +%Y%m%d-%H%M%S)"; mkdir -p "$$dir/assets"; \
-	$(COMPOSE) exec -T mysql mysqldump -uroot -p$(MYSQL_ROOT_PASSWORD) --single-transaction --routines --triggers vttrpg > "$$dir/db.sql"; \
+	$(COMPOSE) exec -T mariadb mariadb-dump -uroot -p$(DB_ROOT_PASSWORD) --single-transaction --routines --triggers vttrpg > "$$dir/db.sql"; \
 	$(COMPOSE) run --rm -T -v "$$PWD/$$dir/assets:/backup" --entrypoint sh minio-init -c \
 		'mc alias set local http://minio:9000 vttrpg vttrpg-dev-secret >/dev/null && mc mirror --quiet local/vttrpg-assets /backup'; \
 	echo "Backup em $$dir"
@@ -51,23 +51,23 @@ restore: ## Restaura um backup de dev (ex.: make restore dir=backups/20261221-12
 	@test -n "$(dir)" -a -f "$(dir)/db.sql" || { echo "Use: make restore dir=backups/<data>"; exit 1; }
 	@read -p "Isto substitui o banco 'vttrpg' e os assets de dev. Digite 'sim' para continuar: " ans; \
 		[ "$$ans" = "sim" ] || { echo "Cancelado."; exit 1; }
-	$(COMPOSE) exec -T mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) -e 'DROP DATABASE IF EXISTS vttrpg; CREATE DATABASE vttrpg'
-	$(COMPOSE) exec -T mysql mysql -uroot -p$(MYSQL_ROOT_PASSWORD) vttrpg < "$(dir)/db.sql"
+	$(COMPOSE) exec -T mariadb mariadb -uroot -p$(DB_ROOT_PASSWORD) -e 'DROP DATABASE IF EXISTS vttrpg; CREATE DATABASE vttrpg'
+	$(COMPOSE) exec -T mariadb mariadb -uroot -p$(DB_ROOT_PASSWORD) vttrpg < "$(dir)/db.sql"
 	$(COMPOSE) run --rm -T -v "$$PWD/$(dir)/assets:/backup:ro" --entrypoint sh minio-init -c \
 		'mc alias set local http://minio:9000 vttrpg vttrpg-dev-secret >/dev/null && mc mirror --quiet --overwrite /backup local/vttrpg-assets'
 	$(MAKE) migrate
 
 .PHONY: db-reset
-db-reset: ## APAGA o volume do MySQL e recria do zero (pede confirmação)
-	@read -p "Isso apaga TODOS os dados do MySQL de dev. Digite 'sim' para continuar: " ans; \
+db-reset: ## APAGA o volume do MariaDB e recria do zero (pede confirmação)
+	@read -p "Isso apaga TODOS os dados do MariaDB de dev. Digite 'sim' para continuar: " ans; \
 	if [ "$$ans" != "sim" ]; then echo "Cancelado."; exit 1; fi
-	$(COMPOSE) rm -sf mysql
-	docker volume rm -f vttrpg_mysql-data
-	$(COMPOSE) up -d --wait mysql
+	$(COMPOSE) rm -sf mariadb
+	docker volume rm -f vttrpg_mariadb-data
+	$(COMPOSE) up -d --wait mariadb
 	$(MAKE) migrate
 
 .PHONY: logs
-logs: ## Segue os logs dos containers (ex.: make logs s=mysql)
+logs: ## Segue os logs dos containers (ex.: make logs s=mariadb)
 	$(COMPOSE) logs -f $(s)
 
 .PHONY: ps
@@ -102,7 +102,7 @@ test-unit: ## Roda só os testes unitários (não precisa de Docker)
 	$(NPM) run test:unit
 
 .PHONY: test-integration
-test-integration: test-infra ## Roda os testes de integração (MySQL vttrpg_test + Redis)
+test-integration: test-infra ## Roda os testes de integração (MariaDB vttrpg_test + Redis)
 	$(NPM) run test:integration
 
 .PHONY: test-e2e

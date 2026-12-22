@@ -11,7 +11,7 @@ export const HealthResponseSchema = z.object({
   version: z.string(),
   uptimeSeconds: z.number().nonnegative(),
   checks: z.object({
-    mysql: DependencyStatusSchema,
+    database: DependencyStatusSchema,
     redis: DependencyStatusSchema,
   }),
 });

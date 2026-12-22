@@ -12,6 +12,7 @@ export interface DbHandle {
 
 export function createDb(url: string): DbHandle {
   const pool = mysql.createPool({ uri: url, connectionLimit: 10, timezone: 'Z' });
-  const db = drizzle({ client: pool, schema, mode: 'default' });
+  // 'planetscale': as relational queries com `with` não usam JOIN LATERAL, que o MariaDB não tem.
+  const db = drizzle({ client: pool, schema, mode: 'planetscale' });
   return { db, pool, close: () => pool.end() };
 }
