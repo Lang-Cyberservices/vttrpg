@@ -66,7 +66,22 @@ async function run(fn: () => Promise<void>): Promise<void> {
   }
 }
 
-onMounted(() => run(loadInstalled));
+// Com catálogos configurados, a aba Instalados já mostra as atualizações.
+onMounted(() =>
+  run(async () => {
+    await loadInstalled();
+    if (catalogs.value.length) await loadCatalog();
+  }),
+);
+
+const updates = computed(
+  () =>
+    new Map(
+      (catalog.value?.items ?? [])
+        .filter((i) => i.updateAvailable && i.latestCompatible)
+        .map((i) => [`${i.kind}:${i.id}`, i]),
+    ),
+);
 
 function openTab(next: Tab): void {
   tab.value = next;
@@ -220,6 +235,19 @@ function statusClass(status: string): string {
             </span>
             <span v-for="e in p.errors" :key="e" class="small error-line">{{ e }}</span>
           </span>
+          <button
+            v-if="updates.get(`${p.kind}:${p.id}`)"
+            type="button"
+            class="small"
+            :disabled="busy"
+            @click="ask(updates.get(`${p.kind}:${p.id}`)!)"
+          >
+            {{
+              t('admin.updateTo', {
+                version: updates.get(`${p.kind}:${p.id}`)!.latestCompatible,
+              })
+            }}
+          </button>
           <button
             v-if="p.origin === 'installed'"
             type="button"

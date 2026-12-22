@@ -1,6 +1,6 @@
 export default {
   app: {
-    title: 'VTT RPG',
+    title: 'Mesa de RPG',
     tagline: 'Mesa virtual de RPG modular e independente de sistema.',
   },
   common: {

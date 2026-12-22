@@ -2,7 +2,7 @@ import type ptBR from './pt-BR.js';
 
 const en: typeof ptBR = {
   app: {
-    title: 'VTT RPG',
+    title: 'Mesa de RPG',
     tagline: 'A modular, system-agnostic virtual tabletop.',
   },
   common: {

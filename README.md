@@ -1,4 +1,4 @@
-# VTT RPG
+# Mesa de RPG
 
 Mesa virtual de RPG (VTT) **modular**, **independente de sistema** e **auto-hospedável**, inspirada no Foundry VTT. Os planos são jogar com os amigos primeiro e depois oferecer a mais gente, tanto para hospedar por conta própria quanto num serviço central.
 
@@ -109,7 +109,7 @@ docs/            Arquitetura, ADRs, roteiro e revisão da spec
 A API responde na raiz (`/auth`, `/campaigns`, `/socket.io`…) e o front é estático (`apps/web/dist`). Um proxy reverso junta os dois no mesmo domínio, que é o que o cookie de sessão (`SameSite=Lax`) e a checagem de origem esperam. Exemplo com Caddy:
 
 ```
-mesa.exemplo.com {
+rpg.lang.dev.br {
   handle_path /api/* {
     reverse_proxy 127.0.0.1:3000
   }
@@ -124,7 +124,7 @@ mesa.exemplo.com {
 }
 ```
 
-Variáveis essenciais: `NODE_ENV=production`, `WEB_ORIGIN=https://mesa.exemplo.com`, `DATABASE_URL`, `REDIS_URL` e `STORAGE_DRIVER` (`s3` ou `local` com `LOCAL_STORAGE_DIR`). Rode `node apps/server/dist/db/migrate.js` antes de subir `node apps/server/dist/index.js`.
+Variáveis essenciais: `NODE_ENV=production`, `WEB_ORIGIN=https://rpg.lang.dev.br`, `DATABASE_URL`, `REDIS_URL` e `STORAGE_DRIVER` (`s3` ou `local` com `LOCAL_STORAGE_DIR`). Rode `node apps/server/dist/db/migrate.js` antes de subir `node apps/server/dist/index.js`.
 
 ## Licença
 

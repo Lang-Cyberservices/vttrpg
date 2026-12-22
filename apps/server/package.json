@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "description": "Servidor autoritativo do VTT: API HTTP, tempo real e persistência.",
+  "description": "Servidor autoritativo da Mesa de RPG: API HTTP, tempo real e persistência.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",

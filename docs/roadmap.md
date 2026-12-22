@@ -66,7 +66,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 
 - **Playwright e2e:** ainda não existe. Exige baixar o Chromium (`npx playwright install chromium`). Hoje os fluxos multiusuário são cobertos por testes de integração com sockets reais.
 - ~~**Névoa só visual:**~~ resolvido no M4: com névoa ou visão ligada, o servidor só manda a cada jogador os tokens que ele vê.
-- **Produção:** as rotas da API ficam na raiz do servidor. Na frente dele vai um proxy reverso que serve `apps/web/dist`, encaminha `/api/*` (removendo o prefixo) e `/socket.io` para a API (exemplo no README). Um modo “um processo só” para self-host fica para o M6.
+- **Produção:** as rotas da API ficam na raiz do servidor. Na frente dele vai um proxy reverso que serve `apps/web/dist`, encaminha `/api/*` (removendo o prefixo) e `/socket.io` para a API (exemplo no README). Um modo “um processo só” para self-host (o servidor servindo também o front) ainda não existe.
 - Recuperação de senha por e-mail (Mailpit já está de pé) e cota de upload por campanha.
 
 ## M2 — Atores e fichas (Fase 1 da spec) ✅
@@ -99,7 +99,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Um campo derivado visível pode revelar parte de um campo oculto do qual depende (ex.: "Defesa" pública calculada de um atributo só do mestre). Hoje a regra é cuidado do mestre ao montar a ficha.
 - Renomear a chave de um campo não migra os valores antigos: os atores voltam ao valor inicial nesse campo.
 - Ficha do token não vinculado não indica quais valores são próprios do token e quais vêm do ator, nem tem botão para voltar ao valor do ator (o servidor já aceita `null` para isso).
-- Rolar a partir da ficha (`/r 1d20+@forca`) fica para as ações declarativas do M3 (feito no M3).
+- ~~Rolar a partir da ficha (`/r 1d20+@forca`)~~: resolvido no M3 com as ações declarativas.
 
 ## M3 — Sistemas plugáveis (Fase 2 da spec) ✅
 
@@ -128,7 +128,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - ~~Ações ainda não têm condições, alvos, dano em outro token nem consumo de item~~: dano em outro token, consumo e condições entraram no M5; alvos continuam pendentes.
 - ~~Rolagem de dano a partir de um campo de texto (`dano_npc: 1d6+2`)~~: resolvido no M5.
 - Trocar o tipo de um ator mantém os valores, mas campos com o mesmo nome e sentido diferente entre sistemas não são convertidos.
-- Sistemas são lidos só na subida do servidor; instalar ou atualizar exige reiniciar.
+- ~~Sistemas são lidos só na subida do servidor; instalar ou atualizar exige reiniciar~~: resolvido no M8 (instalação pela página Administração, sem reiniciar). Pastas copiadas para `SYSTEMS_DIR` ainda pedem reinício.
 
 ## M4 — Visão e luz ✅
 
@@ -340,7 +340,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Mostrar um documento na tela dos jogadores.
 - Edição colaborativa em tempo real do diário (hoje há escrita otimista com conflito).
 - Cópias de imagem feitas dentro de uma transação que depois falha podem deixar arquivos órfãos no armazenamento.
-- Pacotes são lidos só na subida do servidor.
+- ~~Pacotes são lidos só na subida do servidor~~: resolvido no M8, como os sistemas.
 
 ## M7 — Módulos e SDK (Fase 5 da spec) ✅
 
@@ -413,6 +413,8 @@ Catálogo de sistemas, módulos e conteúdo, documentação para desenvolvedores
 - O catálogo de dev não tem `catalog/entries/` versionado: `make catalog` empacota os pacotes do repositório em `catalog/dist/` (fora do git) e monta o índice. O modelo do repositório de catálogo público está em `catalog/README.md`.
 - O `check` do código de servidor usa eventos de exemplo: uma exceção que dependa dos dados vira aviso, não erro; laço, estouro de tempo e chamada sem capacidade reprovam.
 - A pilha do sandbox ficou em 512 KB (o código chamava 256 KB e depois 512 KB; a documentação dizia 256).
+- A tabela `installed_packages` guarda a origem numa coluna só (`source`: `upload` ou o endereço do catálogo), em vez de `source` e `catalog_url` separadas.
+- A CLI compilada fica em `apps/server/dist/vttrpg.js` (não `dist/cli.js`): na mesma profundidade de `index.js`, os caminhos dos pacotes embutidos valem para os dois.
 
 ### Pendências conhecidas
 

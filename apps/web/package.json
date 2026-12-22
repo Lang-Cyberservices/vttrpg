@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "description": "Cliente web do VTT (Vue 3).",
+  "description": "Cliente web da Mesa de RPG (Vue 3).",
   "type": "module",
   "scripts": {
     "dev": "vite",

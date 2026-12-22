@@ -9,7 +9,7 @@
   "apiVersion": "^1.0.0",
   "minPlatformVersion": "0.7.0",
   "license": "CC0-1.0",
-  "authors": ["vttrpg"],
+  "authors": ["Mesa de RPG"],
   "kinds": ["content"],
   "packs": ["packs/tabelas-exemplo"]
 }

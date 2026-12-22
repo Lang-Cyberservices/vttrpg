@@ -113,12 +113,12 @@ export function checkImport(ctx: AppContext, zip: ZipContents): CheckedImport {
   const rawManifest = parseJson('manifest.json');
   if (rawManifest === undefined) {
     if (!zip.json.has('manifest.json'))
-      report.errors.push('Falta manifest.json: não é um export do VTT');
+      report.errors.push('Falta manifest.json: não é um export da Mesa de RPG');
     return { report, data: null };
   }
   const manifest = ManifestSchema.safeParse(rawManifest);
   if (!manifest.success) {
-    report.errors.push('manifest.json inválido: não é um export do VTT');
+    report.errors.push('manifest.json inválido: não é um export da Mesa de RPG');
     return { report, data: null };
   }
   const m = manifest.data;

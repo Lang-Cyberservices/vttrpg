@@ -116,7 +116,7 @@ export async function moduleFetch(
   if (!METHODS.has(method)) throw new NetError(`Método '${method}' não permitido`);
   const body = init.body === undefined ? undefined : String(init.body);
   if (body && Buffer.byteLength(body) > NET_MAX_BODY) throw new NetError('Corpo grande demais');
-  const headers: Record<string, string> = { 'user-agent': 'vttrpg-module' };
+  const headers: Record<string, string> = { 'user-agent': 'mesa-de-rpg-module' };
   for (const [k, v] of Object.entries(init.headers ?? {})) {
     const key = k.toLowerCase();
     if (BLOCKED_HEADERS.has(key) || !/^[a-z0-9-]{1,64}$/.test(key)) continue;
@@ -188,7 +188,7 @@ export async function safeDownload(
       target,
       {
         method: 'GET',
-        headers: { 'user-agent': 'vttrpg-catalog' },
+        headers: { 'user-agent': 'mesa-de-rpg-catalog' },
         lookup: safeLookup,
         timeout: timeoutMs,
       },

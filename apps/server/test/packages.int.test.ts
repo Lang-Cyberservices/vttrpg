@@ -6,9 +6,16 @@ import { eq } from 'drizzle-orm';
 import type { Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { users } from '../src/db/schema.js';
-import { readPackageDir, sha256, zipPackage, type PackageFiles } from '../src/packages/format.js';
+import {
+  readPackageDir,
+  readPackageZip,
+  sha256,
+  zipPackage,
+  type PackageFiles,
+} from '../src/packages/format.js';
 import { createServer, type ServerHandle } from '../src/server.js';
 import {
+  imageForm,
   nextEvent,
   ok,
   registerUser,
@@ -307,6 +314,14 @@ describe('pacotes', () => {
     const compendiumId = Number(source.split(':')[1]);
     const chief = await ok(gmS, 'actor:create', { name: 'Chefe Orc', type: 'npc' });
     await ok(gmS, 'sheet:update', { actorId: chief.id, changes: { ca: 16 } });
+    // Com retrato: a imagem vai junto, em images/.
+    const asset = await gm.request('POST', `/campaigns/${campaignId}/assets`, imageForm());
+    const [me] = (await ok(gmS, 'actor:list')).filter((a: any) => a.id === chief.id);
+    await ok(gmS, 'actor:update', {
+      id: chief.id,
+      version: me.version,
+      patch: { imageAssetId: asset.body.asset.id },
+    });
     await ok(gmS, 'entry:save', { compendiumId, actorId: chief.id });
 
     const input = { id: 'viloes', name: 'Vilões', license: 'CC0-1.0', authors: ['Mestre'] };
@@ -326,6 +341,16 @@ describe('pacotes', () => {
     expect(exported.status).toBe(200);
     expect(exported.headers.get('x-pack-entries')).toBe('1');
     const zip = Buffer.from(await exported.arrayBuffer());
+    const files = await readPackageZip(zip);
+    const image = `images/img-${asset.body.asset.id}.png`;
+    expect([...files.keys()].sort()).toEqual([image, 'pack.json']);
+    const manifest = JSON.parse(files.get('pack.json')!.toString());
+    expect(manifest).toMatchObject({
+      id: 'viloes',
+      license: 'CC0-1.0',
+      system: { id: 'srd5', version: '>=0.1.4 <1.0.0' },
+    });
+    expect(manifest.entries[0]).toMatchObject({ image: image.slice('images/'.length) });
 
     const up = await admin.raw('POST', '/admin/packages', form(zip, 'viloes-1.0.0.zip'));
     expect(up.status).toBe(201);
@@ -338,6 +363,8 @@ describe('pacotes', () => {
     expect(key).toMatch(/^chefe-orc-\d+$/);
     const imported = await ok(gmS, 'compendium:import', { source: 'pack:viloes', keys: [key] });
     expect(imported.actorIds).toHaveLength(1);
+    const [copy] = (await ok(gmS, 'actor:list')).filter((a: any) => a.id === imported.actorIds[0]);
+    expect(copy.imageUrl).toMatch(/^\/api\/assets\/\d+$/);
     await ok(gmS, 'campaign:join', { campaignId });
   });
 

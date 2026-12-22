@@ -87,6 +87,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd === 'check' && sub) {
     const report = await checkPackage(await readInput(here(sub)), opts);
+    await folderWarning(here(sub), report);
     if (values.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
     else printReport(report);
     return report.ok ? 0 : 1;
@@ -104,6 +105,18 @@ async function main(argv: string[]): Promise<number> {
   }
   process.stdout.write(HELP);
   return 2;
+}
+
+/**
+ * Embutida em systems/, modules/ ou packs/, a pasta precisa ter o nome do id
+ * (o servidor recusa a diferença). Num zip o nome da pasta não importa.
+ */
+async function folderWarning(path: string, report: PackageReportDto): Promise<void> {
+  const info = await stat(path).catch(() => null);
+  if (!info?.isDirectory() || !report.id || basename(path) === report.id) return;
+  report.warnings.push(
+    `A pasta '${basename(path)}' não tem o nome do id '${report.id}': copiada para systems/, modules/ ou packs/ ela seria recusada (no zip não importa)`,
+  );
 }
 
 async function readInput(path: string): Promise<PackageFiles> {
@@ -185,6 +198,7 @@ async function pack(
 ): Promise<number> {
   const files = await readPackageDir(dir);
   const report = await checkPackage(files, opts);
+  await folderWarning(dir, report);
   printReport(report);
   if (!report.ok) return 1;
   const zip = zipPackage(files);
