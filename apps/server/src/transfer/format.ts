@@ -14,7 +14,10 @@ import {
   ENTRY_KINDS,
   EntryContentSchema,
   FogOpSchema,
+  MACRO_KINDS,
+  MAX_MACRO_SCRIPT,
   MESSAGE_VISIBILITIES,
+  MacroStepSchema,
   ModifierDefSchema,
   OWNERSHIP_LEVELS,
   SCENE_MOVEMENT,
@@ -50,7 +53,11 @@ export const ManifestSchema = z.object({
   system: z.object({ id: z.string().max(64), version: z.string().max(32).nullable() }),
   counts: z.record(z.string(), z.number().int().min(0)),
   /** Reservado para módulos (M7). */
-  modules: z.array(z.unknown()).max(0).default([]),
+  /** Módulos ativos na origem (id e versão), só informativo. */
+  modules: z
+    .array(z.object({ id: z.string().max(64), version: z.string().max(32) }))
+    .max(100)
+    .default([]),
 });
 export type ExportManifest = z.infer<typeof ManifestSchema>;
 
@@ -271,6 +278,24 @@ export const ChatSchema = z.object({
   createdAt: Str(40),
 });
 
+/** Módulos da campanha: entram desativados, aguardando nova aprovação do mestre. */
+export const ModuleFileSchema = z.object({
+  id: Key,
+  version: Str(32),
+  settings: z.record(z.string().max(64), z.union([Str(2000), Num, z.boolean()])),
+  store: z.array(z.object({ key: Str(100), value: z.unknown() })).max(1000),
+});
+
+export const MacroFileSchema = z.object({
+  ownerRef: Id.nullable(),
+  name: Str(60).min(1),
+  icon: Str(8).min(1),
+  kind: z.enum(MACRO_KINDS),
+  steps: z.array(MacroStepSchema).max(20),
+  script: z.string().max(MAX_MACRO_SCRIPT),
+  shared: z.boolean(),
+});
+
 /** Arquivos JSON do zip e o schema de cada um. */
 export const FILES = {
   'campaign.json': CampaignFileSchema,
@@ -282,6 +307,8 @@ export const FILES = {
   'compendiums.json': z.array(CompendiumSchema).max(200),
   'documents.json': z.array(DocumentSchema).max(10_000),
   'chat.json': z.array(ChatSchema).max(100_000),
+  'modules.json': z.array(ModuleFileSchema).max(100),
+  'macros.json': z.array(MacroFileSchema).max(2000),
 } as const;
 
 export type FileName = keyof typeof FILES;

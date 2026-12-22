@@ -1,0 +1,32 @@
+{
+  "id": "painel-criticos",
+  "name": { "pt-BR": "Painel de críticos", "en": "Crits board" },
+  "description": {
+    "pt-BR": "Conta os 20 e 1 naturais de cada pessoa nas rolagens públicas de d20 e mostra num painel da mesa.",
+    "en": "Counts each person's natural 20s and 1s on public d20 rolls and shows them in a table panel."
+  },
+  "version": "1.0.0",
+  "apiVersion": "^1.0.0",
+  "minPlatformVersion": "0.7.0",
+  "license": "MIT",
+  "authors": ["vttrpg"],
+  "kinds": ["interface"],
+  "capabilities": [
+    {
+      "id": "store",
+      "reason": {
+        "pt-BR": "Guardar a contagem de críticos da campanha.",
+        "en": "Keep the campaign's crit count."
+      }
+    }
+  ],
+  "server": "server.js",
+  "panels": [
+    {
+      "id": "placar",
+      "label": { "pt-BR": "Críticos", "en": "Crits" },
+      "icon": "🎯",
+      "entry": "ui/placar.html"
+    }
+  ]
+}

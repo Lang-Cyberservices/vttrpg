@@ -217,11 +217,24 @@ export function registerInventoryHandlers(kit: Kit, socket: IoSocket): void {
     const type = itemType(target, row.type);
     const action = type.actions.find((a) => a.id === input.actionId);
     if (!action) throw badRequest('Ação desconhecida para este item');
-    return executeAction(kit, s, target, action, {
+    const result = await executeAction(kit, s, target, action, {
       locale: input.locale,
       visibility: input.visibility,
       item: { row, type },
     });
+    kit.events.emit(
+      s.campaign.id,
+      'item.used',
+      {
+        itemId: row.id,
+        actorId: row.actorId,
+        tokenId: target.token?.id ?? null,
+        actionId: action.id,
+        name: row.name,
+      },
+      { kind: 'gm' },
+    );
+    return result;
   });
 
   // Condição do sistema ou efeito livre, com duração (RN-064/RN-065).
@@ -293,6 +306,18 @@ export function registerInventoryHandlers(kit: Kit, socket: IoSocket): void {
     });
     await emitEffectActors(kit, s.campaign, [target.actor.id]);
     const row = (await ctx.db.query.effects.findFirst({ where: eq(effects.id, res.insertId) }))!;
+    kit.events.emit(
+      s.campaign.id,
+      'effect.added',
+      {
+        effectId: row.id,
+        actorId: row.actorId,
+        tokenId: row.tokenId,
+        label: row.name,
+        conditionId: row.conditionId,
+      },
+      { kind: 'gm' },
+    );
     return toEffectDto(target.sc, row);
   });
 
@@ -311,6 +336,7 @@ export function registerInventoryHandlers(kit: Kit, socket: IoSocket): void {
       changes: [{ path: META_PATHS.effect, from: row.name, to: null }],
     });
     await emitEffectActors(kit, s.campaign, [row.actorId]);
+    kit.events.emit(s.campaign.id, 'effect.removed', { effectId: row.id }, { kind: 'gm' });
     return { id: row.id };
   });
 }

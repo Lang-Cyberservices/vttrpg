@@ -124,6 +124,12 @@ export async function writeSheet(
       return { before: row, after: { ...row, delta: values, version: row.version + 1 } };
     });
     await emitTokenChange(kit, s.campaign, result.after.sceneId, result.before, result.after, t.sc);
+    kit.events.emit(
+      s.campaign.id,
+      'actor.updated',
+      { actorId: t.actor.id, tokenId, paths: Object.keys(changes) },
+      { kind: 'gm' },
+    );
     return { token: toTokenDto(result.after, t.sc, viewer) };
   }
 
@@ -151,5 +157,11 @@ export async function writeSheet(
   const after = await loadSheetContext(ctx, s.campaign, [actorId]);
   await emitActorChange(kit, s.campaign.id, actorId, t.sc, after);
   await emitUnlinkedTokens(kit, s.campaign, actorId, after);
+  kit.events.emit(
+    s.campaign.id,
+    'actor.updated',
+    { actorId, tokenId: null, paths: Object.keys(changes) },
+    { kind: 'gm' },
+  );
   return { actor: toActorDto(after, after.actors.get(actorId)!, viewer)! };
 }

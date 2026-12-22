@@ -25,6 +25,7 @@ import {
   type SourceRef,
 } from '@vttrpg/shared';
 import type { AppContext } from '../context.js';
+import { activeModuleIds } from './modules.js';
 import type { Database } from '../db/client.js';
 import { actors, compendiumEntries, compendiums, items } from '../db/schema.js';
 import { assetUrl } from '../http/asset-routes.js';
@@ -78,7 +79,11 @@ export async function resolveSource(
   if (!parsed) throw badRequest('Fonte inválida');
   const gm = s.role === 'gm';
   if (parsed.kind === 'pack') {
-    const pack = ctx.packs.usableFor(parsed.id, s.campaign.systemId);
+    const pack = ctx.packs.usableFor(
+      parsed.id,
+      s.campaign.systemId,
+      await activeModuleIds(ctx, s.campaign),
+    );
     if (!pack || !gm) throw notFound('Compêndio não encontrado');
     if (need === 'write') throw forbidden('Pacotes instalados são somente leitura');
     return { source, kind: 'pack', label: localize(pack.manifest!.name), pack, row: null };
@@ -105,9 +110,11 @@ export async function listSources(ctx: AppContext, s: Session): Promise<Compendi
   const gm = s.role === 'gm';
   const out: CompendiumSourceDto[] = [];
   if (gm) {
+    const modules = await activeModuleIds(ctx, s.campaign);
     for (const p of ctx.packs.list()) {
       const m = p.manifest;
       if (m?.system && m.system.id !== s.campaign.systemId) continue;
+      if (p.moduleId && !modules.has(p.moduleId)) continue;
       const counts = emptyCounts();
       for (const e of p.entries.values()) counts[e.content.kind]++;
       out.push({

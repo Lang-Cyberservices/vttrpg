@@ -10,7 +10,7 @@ import { readCookie } from '../http/cookies.js';
 import { getRole } from '../services/membership.js';
 import { presenceList, registerCampaignHandlers } from './campaign-handlers.js';
 import { registerChatHandlers } from './chat-handlers.js';
-import type { Kit } from './kit.js';
+import { dispatch, type Kit } from './kit.js';
 import { registerSceneHandlers } from './scene-handlers.js';
 import { registerTokenHandlers } from './token-handlers.js';
 import { registerActionHandlers } from './action-handlers.js';
@@ -20,9 +20,14 @@ import { registerCombatHandlers } from './combat-handlers.js';
 import { registerInventoryHandlers } from './inventory-handlers.js';
 import { registerCompendiumHandlers } from './compendium-handlers.js';
 import { registerJournalHandlers } from './journal-handlers.js';
+import { registerMacroHandlers } from './macro-handlers.js';
+import { registerModuleHandlers } from './module-handlers.js';
 import { startEffectSweeper } from './effect-sweeper.js';
+import { EventBus } from '../modules/events.js';
+import { startAutomations } from '../modules/automations.js';
+import { ModuleRuntime } from '../modules/runtime.js';
 import { emitSceneVisibility, emitSystemUpdated } from './emit.js';
-import { rooms, type IoServer } from './types.js';
+import { rooms, type IoServer, type IoSocket } from './types.js';
 
 /**
  * Socket.IO no mesmo servidor HTTP do Fastify. O adapter Redis permite rodar
@@ -61,7 +66,15 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
     }
   });
 
-  const kit: Kit = { ctx, io, log: app.log };
+  const kit = {
+    ctx,
+    io,
+    log: app.log,
+    ops: new Map(),
+    events: new EventBus(ctx.redis, ctx.config.NODE_ENV, app.log),
+  } as Omit<Kit, 'modules'> as Kit;
+  kit.modules = new ModuleRuntime(kit);
+  const stopAutomations = startAutomations(kit);
 
   // Mudanças feitas por HTTP (papéis, remoção, arquivamento) refletem na hora
   // em quem está conectado: sem isso, um mestre rebaixado continuaria na sala
@@ -94,6 +107,7 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
       });
       if (campaign) await emitSystemUpdated(kit, campaign);
     },
+    dispatch: (op, payload, who) => dispatch(kit, op, payload, who),
     campaignChanged(c) {
       io.to(rooms.campaign(c.id)).emit('campaign:updated', {
         name: c.name,
@@ -102,8 +116,7 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
       });
     },
   };
-  io.on('connection', (socket) => {
-    void socket.join(rooms.user(socket.data.userId));
+  const registerAll = (socket: IoSocket) => {
     registerCampaignHandlers(kit, socket);
     registerSceneHandlers(kit, socket);
     registerTokenHandlers(kit, socket);
@@ -115,15 +128,34 @@ export async function attachRealtime(app: FastifyInstance, ctx: AppContext): Pro
     registerCompendiumHandlers(kit, socket);
     registerJournalHandlers(kit, socket);
     registerChatHandlers(kit, socket);
+    registerModuleHandlers(kit, socket);
+    registerMacroHandlers(kit, socket);
+  };
+  // Registra as operações uma vez na subida, para `dispatch()` funcionar
+  // mesmo sem nenhuma conexão neste processo (API HTTP, módulos).
+  registerAll(operationRecorder());
+  io.on('connection', (socket) => {
+    void socket.join(rooms.user(socket.data.userId));
+    registerAll(socket);
   });
 
   const stopSweeper = startEffectSweeper(kit);
   app.addHook('onClose', async () => {
     stopSweeper();
+    stopAutomations();
+    kit.modules.stop();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     pub.disconnect();
     sub.disconnect();
   });
 
   return io;
+}
+
+/** Socket de mentira que só deixa `handle()` registrar as operações em `kit.ops`. */
+function operationRecorder(): IoSocket {
+  return {
+    on: () => undefined,
+    data: { userId: 0, displayName: '', campaignId: null, role: null },
+  } as unknown as IoSocket;
 }

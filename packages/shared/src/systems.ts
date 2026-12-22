@@ -24,7 +24,7 @@ import {
 import { compareVersions, isValidRange, isValidVersion, parseVersion } from './semver.js';
 
 /** Versão do núcleo contra a qual os sistemas declaram compatibilidade (RN-025). */
-export const CORE_VERSION = '0.6.0';
+export const CORE_VERSION = '0.7.0';
 
 const LEVELS = Object.keys(OWNERSHIP_LEVELS) as [OwnershipLevel, ...OwnershipLevel[]];
 export const SemverSchema = z.string().refine(isValidVersion, 'Versão inválida (use x.y.z)');
@@ -220,6 +220,24 @@ export const SettingDefSchema = z.object({
 });
 export type SettingDef = z.infer<typeof SettingDefSchema>;
 
+/**
+ * Automações do sistema (RN-104): quando um evento de combate acontece, roda
+ * uma ação do sistema na ficha do sujeito, se a condição `if` (fórmula sobre
+ * a ficha; diferente de zero = verdadeiro) valer. `combat.turn` usa o
+ * combatente que ganhou a vez; `combat.started`, cada combatente.
+ * Roda com a autoridade do mestre e não dispara outras automações.
+ */
+export const AUTOMATION_EVENTS = ['combat.turn', 'combat.started'] as const;
+export const AutomationDefSchema = z.object({
+  on: z.enum(AUTOMATION_EVENTS),
+  if: Formula.optional(),
+  action: FieldKeySchema,
+  /** Só para estes tipos de ator (padrão: todos que têm a ação). */
+  actorTypes: z.array(FieldKeySchema).max(20).optional(),
+  visibility: z.enum(['public', 'gm']).default('public'),
+});
+export type AutomationDef = z.infer<typeof AutomationDefSchema>;
+
 export const SystemIdSchema = z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'Identificador inválido');
 
 export const SystemManifestSchema = z
@@ -249,6 +267,7 @@ export const SystemManifestSchema = z
     slots: z.array(SlotDefSchema).max(20).default([]),
     conditions: z.array(ConditionDefSchema).max(60).default([]),
     combat: CombatDefSchema.optional(),
+    automations: z.array(AutomationDefSchema).max(50).default([]),
   })
   .superRefine((m, ctx) => {
     const issue = (path: PropertyKey[], message: string) =>
@@ -407,6 +426,35 @@ export const SystemManifestSchema = z
           issue(['conditions', ci, 'modifiers', mi], err);
         }
       });
+    });
+    // Automações: ação conhecida e válida em cada tipo a que se aplica.
+    m.automations.forEach((au, ai) => {
+      const where = ['automations', ai];
+      const action = m.actions.find((a) => a.id === au.action);
+      if (!action) {
+        issue([...where, 'action'], `Ação desconhecida '${au.action}'`);
+        return;
+      }
+      if (action.steps.some((st) => st.type === 'consume')) {
+        issue([...where, 'action'], `${au.action}: automação não pode usar 'consume'`);
+      }
+      const types = au.actorTypes ?? [...typeIds];
+      for (const typeId of types) {
+        if (!typeIds.has(typeId)) {
+          issue([...where, 'actorTypes'], `Tipo de ator desconhecido '${typeId}'`);
+          continue;
+        }
+        const cfg = cfgOf(typeId);
+        if (!cfg) continue;
+        for (const err of validateAction(action, cfg, m.settings)) {
+          issue([...where, 'action'], `${typeId}/${au.action}: ${err}`);
+        }
+        if (au.if) {
+          for (const err of validateNumeric(au.if, cfg, m.settings)) {
+            issue([...where, 'if'], `${typeId}: ${err}`);
+          }
+        }
+      }
     });
     // `consume` só faz sentido em ação de item.
     const itemActions = new Set(m.itemTypes.flatMap((it) => it.actions));

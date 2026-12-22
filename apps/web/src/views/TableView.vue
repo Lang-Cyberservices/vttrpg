@@ -17,24 +17,41 @@ import CombatTracker from '../components/table/CombatTracker.vue';
 import CompendiumPanel from '../components/table/CompendiumPanel.vue';
 import DocumentWindow from '../components/table/DocumentWindow.vue';
 import JournalPanel from '../components/table/JournalPanel.vue';
+import MacroBar from '../components/table/MacroBar.vue';
+import MacroWindow from '../components/table/MacroWindow.vue';
 import MapPanel from '../components/table/MapPanel.vue';
+import ModuleFrame from '../components/table/ModuleFrame.vue';
+import ModulesPanel from '../components/table/ModulesPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
 import TokensPanel from '../components/table/TokensPanel.vue';
 import { MapRenderer, type Tool } from '../game/MapRenderer.js';
 import type { VisionState } from '../game/VisionRenderer.js';
 import { ENTRY_DRAG_TYPE, useContentStore, type EntryDrag } from '../stores/content.js';
+import { useModulesStore } from '../stores/modules.js';
 import { useTableStore } from '../stores/table.js';
 
 const props = defineProps<{ id: number }>();
 const { t } = useI18n();
 const table = useTableStore();
 const content = useContentStore();
+const modules = useModulesStore();
 
 const host = ref<HTMLDivElement | null>(null);
 const tool = ref<Tool>('select');
-type Tab = 'chat' | 'actors' | 'scenes' | 'map' | 'tokens' | 'journal' | 'compendium' | 'players';
-const TAB_ICONS: Record<Tab, string> = {
+type CoreTab =
+  | 'chat'
+  | 'actors'
+  | 'scenes'
+  | 'map'
+  | 'tokens'
+  | 'journal'
+  | 'compendium'
+  | 'players'
+  | 'modules';
+/** Abas do núcleo e painéis de módulos (`mod:<módulo>:<painel>`). */
+type Tab = CoreTab | `mod:${string}`;
+const TAB_ICONS: Record<CoreTab, string> = {
   chat: '💬',
   actors: '👤',
   scenes: '🗺️',
@@ -43,6 +60,7 @@ const TAB_ICONS: Record<Tab, string> = {
   journal: '📜',
   compendium: '📚',
   players: '👥',
+  modules: '🧩',
 };
 const tab = ref<Tab>('chat');
 let renderer: MapRenderer | null = null;
@@ -69,10 +87,36 @@ const tools = computed(() => {
   return list;
 });
 
-const tabs = computed(() =>
+const coreTabs = computed(() =>
   (
-    ['chat', 'actors', 'scenes', 'map', 'tokens', 'journal', 'compendium', 'players'] as const
-  ).filter((x) => (x !== 'scenes' && x !== 'map') || table.isGm),
+    [
+      'chat',
+      'actors',
+      'scenes',
+      'map',
+      'tokens',
+      'journal',
+      'compendium',
+      'players',
+      'modules',
+    ] as const
+  ).filter((x) => (x !== 'scenes' && x !== 'map' && x !== 'modules') || table.isGm),
+);
+const tabs = computed<{ id: Tab; icon: string; label: string }[]>(() => [
+  ...coreTabs.value.map((x) => ({ id: x, icon: TAB_ICONS[x], label: t(`game.tabs.${x}`) })),
+  ...modules.panels.map((p) => ({
+    id: p.key as Tab,
+    icon: p.panel.icon,
+    label: `${p.panel.label} (${p.module.name})`,
+  })),
+]);
+const activePanel = computed(() => modules.panels.find((p) => p.key === tab.value) ?? null);
+// O painel sumiu (módulo desativado): volta ao chat.
+watch(
+  () => tabs.value.map((x) => x.id),
+  (ids) => {
+    if (!ids.includes(tab.value)) tab.value = 'chat';
+  },
 );
 
 // ---------- Visão (RN-073) ----------
@@ -417,6 +461,9 @@ function viewCenter() {
         :offset="i % 8"
       />
 
+      <MacroBar />
+      <MacroWindow v-if="modules.editorOpen" />
+
       <p v-if="table.campaign && !table.scene" class="empty-scene">
         {{ table.isGm ? t('game.noSceneGm') : t('game.noScene') }}
       </p>
@@ -430,19 +477,19 @@ function viewCenter() {
       <nav class="tabs" role="tablist">
         <button
           v-for="x in tabs"
-          :key="x"
+          :key="x.id"
           type="button"
           role="tab"
-          :aria-selected="tab === x"
-          :class="{ active: tab === x }"
-          :title="t(`game.tabs.${x}`)"
-          :aria-label="t(`game.tabs.${x}`)"
-          @click="tab = x"
+          :aria-selected="tab === x.id"
+          :class="{ active: tab === x.id }"
+          :title="x.label"
+          :aria-label="x.label"
+          @click="tab = x.id"
         >
-          <span aria-hidden="true">{{ TAB_ICONS[x] }}</span>
+          <span aria-hidden="true">{{ x.icon }}</span>
         </button>
       </nav>
-      <h2 class="panel-title">{{ t(`game.tabs.${tab}`) }}</h2>
+      <h2 class="panel-title">{{ tabs.find((x) => x.id === tab)?.label }}</h2>
       <div class="panel">
         <ChatPanel v-show="tab === 'chat'" />
         <ActorsPanel v-if="tab === 'actors'" :campaign-id="id" :view-center="viewCenter" />
@@ -452,6 +499,13 @@ function viewCenter() {
         <JournalPanel v-if="tab === 'journal'" />
         <CompendiumPanel v-show="tab === 'compendium'" :view-center="viewCenter" />
         <PeoplePanel v-if="tab === 'players'" />
+        <ModulesPanel v-if="tab === 'modules' && table.isGm" />
+        <ModuleFrame
+          v-if="activePanel"
+          :key="activePanel.key"
+          :module="activePanel.module"
+          :panel="activePanel.panel"
+        />
       </div>
     </aside>
   </div>

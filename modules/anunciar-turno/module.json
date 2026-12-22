@@ -1,0 +1,54 @@
+{
+  "id": "anunciar-turno",
+  "name": { "pt-BR": "Anunciar turno", "en": "Turn announcer" },
+  "description": {
+    "pt-BR": "Escreve no chat de quem é a vez a cada turno do combate e, se configurado, avisa num webhook do Discord.",
+    "en": "Posts whose turn it is in chat on every combat turn and, if configured, notifies a Discord webhook."
+  },
+  "version": "1.0.0",
+  "apiVersion": "^1.0.0",
+  "minPlatformVersion": "0.7.0",
+  "license": "MIT",
+  "authors": ["vttrpg"],
+  "kinds": ["gm-tool", "integration"],
+  "capabilities": [
+    {
+      "id": "chat:write",
+      "reason": {
+        "pt-BR": "Escrever o anúncio do turno no chat.",
+        "en": "Post the turn announcement in chat."
+      }
+    },
+    {
+      "id": "net",
+      "reason": {
+        "pt-BR": "Enviar o anúncio ao webhook do Discord configurado.",
+        "en": "Send the announcement to the configured Discord webhook."
+      },
+      "hosts": ["discord.com"]
+    }
+  ],
+  "settings": [
+    {
+      "key": "mensagem",
+      "type": "text",
+      "label": { "pt-BR": "Mensagem", "en": "Message" },
+      "hint": {
+        "pt-BR": "{nome} vira o nome do combatente e {rodada} o número da rodada.",
+        "en": "{nome} becomes the combatant's name and {rodada} the round number."
+      },
+      "default": "É a vez de {nome} (rodada {rodada})."
+    },
+    {
+      "key": "webhook",
+      "type": "url",
+      "label": { "pt-BR": "Webhook do Discord (opcional)", "en": "Discord webhook (optional)" },
+      "hint": {
+        "pt-BR": "https://discord.com/api/webhooks/…",
+        "en": "https://discord.com/api/webhooks/…"
+      },
+      "default": ""
+    }
+  ],
+  "server": "server.js"
+}

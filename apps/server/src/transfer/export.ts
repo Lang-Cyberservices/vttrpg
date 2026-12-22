@@ -13,6 +13,7 @@ import {
   actors,
   assets,
   campaignMembers,
+  campaignModules,
   chatMessages,
   combatants,
   combats,
@@ -24,6 +25,8 @@ import {
   effects,
   items,
   lights,
+  macros,
+  moduleStore,
   sceneFloors,
   scenes,
   systemConfigs,
@@ -32,6 +35,7 @@ import {
   walls,
 } from '../db/schema.js';
 import type { CampaignRow } from '../services/membership.js';
+import { activeModules } from '../services/modules.js';
 import type { ExportManifest, FileData } from './format.js';
 
 const EXT: Record<string, string> = {
@@ -319,6 +323,8 @@ export async function collectCampaign(
         })),
     })),
     'chat.json': [],
+    'modules.json': [],
+    'macros.json': [],
   };
 
   if (opts.chat) {
@@ -350,6 +356,35 @@ export async function collectCampaign(
       }));
   }
 
+  // Módulos (ativos ou não) com configurações e dados; macros de todos.
+  const modRows = await ctx.db
+    .select()
+    .from(campaignModules)
+    .where(eq(campaignModules.campaignId, cid));
+  const storeRows = await ctx.db.select().from(moduleStore).where(eq(moduleStore.campaignId, cid));
+  data['modules.json'] = modRows.map((r) => ({
+    id: r.moduleId,
+    version: r.approvedVersion ?? ctx.modules.get(r.moduleId)?.manifest?.version ?? '0.0.0',
+    settings: r.settings,
+    store: storeRows
+      .filter((x) => x.moduleId === r.moduleId)
+      .map((x) => ({ key: x.key, value: x.value })),
+  }));
+  const macroRows = await ctx.db
+    .select()
+    .from(macros)
+    .where(eq(macros.campaignId, cid))
+    .orderBy(asc(macros.id));
+  data['macros.json'] = macroRows.map((m) => ({
+    ownerRef: memberRef.get(m.ownerId) ?? null,
+    name: m.name,
+    icon: m.icon,
+    kind: m.kind,
+    steps: m.steps,
+    script: m.script,
+    shared: m.shared,
+  }));
+
   return { data, files: files.map((f) => ({ file: f.file, storageKey: f.key })) };
 }
 
@@ -369,6 +404,8 @@ export async function exportCampaign(
     compendiums: data['compendiums.json'].length,
     assets: files.length,
     chat: data['chat.json'].length,
+    modules: data['modules.json'].length,
+    macros: data['macros.json'].length,
   };
   const manifest: ExportManifest = {
     format: CAMPAIGN_EXPORT_FORMAT,
@@ -377,7 +414,10 @@ export async function exportCampaign(
     exportedAt: new Date().toISOString(),
     system: { id: campaign.systemId, version: campaign.systemVersion },
     counts,
-    modules: [],
+    modules: (await activeModules(ctx, campaign)).map((a) => ({
+      id: a.mod.id,
+      version: a.mod.manifest.version,
+    })),
   };
 
   const out = new PassThrough();

@@ -2,6 +2,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
 import type { Ack, CampaignRole } from '@vttrpg/shared';
 import type { AppContext } from '../context.js';
+import type { EventBus } from '../modules/events.js';
+import type { ModuleRuntime } from '../modules/runtime.js';
 import { AppError, badRequest, unauthorized } from '../http/errors.js';
 import { assertWritable, requireMember, type CampaignRow } from '../services/membership.js';
 import { rooms, type IoServer, type IoSocket } from './types.js';
@@ -16,6 +18,51 @@ export interface Kit {
   ctx: AppContext;
   io: IoServer;
   log: FastifyBaseLogger;
+  /**
+   * Operações registradas por `handle()`, para `dispatch()`: módulos, macros
+   * com script e a API HTTP v1 usam as mesmas funções e regras do socket.
+   */
+  ops: Map<string, Operation>;
+  /** Eventos do núcleo para módulos, automações e a API (RN-112). */
+  events: EventBus;
+  /** Módulos de servidor em execução neste processo. */
+  modules: ModuleRuntime;
+}
+
+export interface OperationOpts {
+  needsCampaign: boolean;
+  write?: boolean;
+  gmOnly?: boolean;
+}
+
+export interface Operation {
+  schema: z.ZodType;
+  opts: OperationOpts;
+  fn: (input: unknown, session: Session) => Promise<unknown>;
+}
+
+/** Operações que dependem da conexão (salas, presença) e não podem ser chamadas fora dela. */
+const SOCKET_ONLY = new Set(['campaign:join', 'ruler', 'ping']);
+
+/**
+ * Executa uma operação registrada fora do socket, como `userId` na campanha:
+ * mesma validação, mesmas regras de papel e escrita, mesma função. O papel é
+ * relido do banco a cada chamada, como no socket.
+ */
+export async function dispatch(
+  kit: Kit,
+  event: string,
+  payload: unknown,
+  who: { userId: number; campaignId: number },
+): Promise<unknown> {
+  const op = SOCKET_ONLY.has(event) ? undefined : kit.ops.get(event);
+  if (!op) throw badRequest(`Operação desconhecida '${event}'`);
+  const parsed = op.schema.safeParse(payload ?? {});
+  if (!parsed.success) throw badRequest('Dados inválidos', parsed.error.issues);
+  const { campaign, role } = await requireMember(kit.ctx.db, who.campaignId, who.userId);
+  if (op.opts.write) assertWritable(campaign);
+  if (op.opts.gmOnly && role !== 'gm') throw new AppError(403, 'forbidden', 'Apenas o mestre');
+  return op.fn(parsed.data, { userId: who.userId, campaign, role });
 }
 
 const WINDOW_MS = 5_000;
@@ -31,9 +78,12 @@ export function handle<S extends z.ZodType, R>(
   socket: IoSocket,
   event: string,
   schema: S,
-  opts: { needsCampaign: boolean; write?: boolean; gmOnly?: boolean },
+  opts: OperationOpts,
   fn: (input: z.output<S>, session: Session) => Promise<R>,
 ): void {
+  if (!kit.ops.has(event)) {
+    kit.ops.set(event, { schema, opts, fn: fn as Operation['fn'] });
+  }
   socket.on(event, async (payload: unknown, ack?: (res: Ack<R>) => void) => {
     const reply = typeof ack === 'function' ? ack : () => undefined;
     try {

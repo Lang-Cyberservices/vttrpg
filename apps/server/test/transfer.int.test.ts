@@ -69,6 +69,19 @@ describe('export e import de campanha', () => {
     const { source } = await ok(gmS, 'compendium:create', { scope: 'campaign', name: 'Meus' });
     await ok(gmS, 'entry:save', { compendiumId: Number(source.split(':')[1]), actorId: lyra.id });
     await ok(gmS, 'chat:send', { text: 'Olá, mesa!' });
+    // M7: módulo ativo e macros viajam junto.
+    await ok(gmS, 'module:enable', { moduleId: 'tabelas-exemplo', granted: [] });
+    await ok(gmS, 'macro:create', {
+      name: 'Ataque',
+      kind: 'steps',
+      shared: true,
+      steps: [{ type: 'roll', formula: '1d20 + 5' }],
+    });
+    await ok(aliceS, 'macro:create', {
+      name: 'Da Alice',
+      kind: 'steps',
+      steps: [{ type: 'roll', formula: '1d4' }],
+    });
     ids = { goblin, lyra: lyra.id, scene: scene.id, token: token.id, doc: doc.id };
   });
   afterAll(async () => {
@@ -95,8 +108,16 @@ describe('export e import de campanha', () => {
       format: 'vttrpg-campaign',
       formatVersion: 1,
       system: { id: 'srd5' },
-      modules: [],
+      modules: [{ id: 'tabelas-exemplo', version: '1.0.0' }],
     });
+    expect(
+      JSON.parse(strFromU8(files['macros.json']!))
+        .map((m: any) => m.name)
+        .sort(),
+    ).toEqual(['Ataque', 'Da Alice']);
+    expect(JSON.parse(strFromU8(files['modules.json']!))).toMatchObject([
+      { id: 'tabelas-exemplo', version: '1.0.0' },
+    ]);
     expect(manifest.counts).toMatchObject({ scenes: 1, actors: 2, documents: 1, assets: 1 });
     const members = strFromU8(files['members.json']!);
     expect(members).not.toMatch(/@/);
@@ -117,10 +138,11 @@ describe('export e import de campanha', () => {
       ok: true,
       name: 'A Mina',
       formatVersion: 1,
-      system: { id: 'srd5', installed: '0.1.3' },
+      system: { id: 'srd5', installed: '0.1.4' },
       errors: [],
     });
     expect(res.body.report.warnings.join(' ')).toMatch(/participante/);
+    expect(res.body.report.warnings.join(' ')).toMatch(/'tabelas-exemplo' entra desativado/);
     expect((await gm.get('/campaigns')).body.campaigns.length).toBe(before);
   });
 
@@ -176,6 +198,14 @@ describe('export e import de campanha', () => {
 
       const sources = await ok<any[]>(s, 'compendium:list');
       expect(sources.find((x) => x.kind === 'campaign')).toMatchObject({ counts: { actor: 1 } });
+      const mods = await ok(s, 'module:list');
+      expect(mods.active).toEqual([]);
+      expect(mods.campaign).toMatchObject([{ moduleId: 'tabelas-exemplo', enabled: false }]);
+      const macroList = await ok(s, 'macro:list');
+      expect(macroList.macros.map((m: any) => [m.name, m.ownerId]).sort()).toEqual([
+        ['Ataque', alice.userId],
+        ['Da Alice', alice.userId],
+      ]);
       const chat = await ok(s, 'chat:history', {});
       expect((chat.messages ?? chat).some((m: any) => m.text === 'Olá, mesa!')).toBe(true);
     } finally {

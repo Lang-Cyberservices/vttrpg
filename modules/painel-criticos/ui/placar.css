@@ -1,0 +1,41 @@
+:root {
+  color-scheme: dark;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+body {
+  margin: 0;
+  padding: 8px;
+  background: transparent;
+  color: CanvasText;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent);
+}
+th:not(:first-child),
+td:not(:first-child) {
+  text-align: right;
+  width: 3em;
+}
+td.crit {
+  color: #3fb950;
+  font-weight: 600;
+}
+td.fumble {
+  color: #f85149;
+  font-weight: 600;
+}
+#empty {
+  opacity: 0.7;
+}

@@ -23,6 +23,7 @@ export const router = createRouter({
       component: () => import('./views/CampaignView.vue'),
       props: (r) => ({ id: Number(r.params.id) }),
     },
+    { path: '/account', name: 'account', component: () => import('./views/AccountView.vue') },
     {
       path: '/join/:code',
       name: 'join',

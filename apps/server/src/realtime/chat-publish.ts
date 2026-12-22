@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { messageAccess, type ChatMessageDto } from '@vttrpg/shared';
+import { diceOf, messageAccess, type ChatMessageDto } from '@vttrpg/shared';
 import { campaignMembers, chatMessages, users } from '../db/schema.js';
 import { toMessageDto, type MessageRow } from '../services/dto.js';
 import type { Kit } from './kit.js';
@@ -33,5 +33,48 @@ export async function publishMessage(
     if (member.userId === row.authorId) mine = dto;
     kit.io.to(rooms.user(member.userId)).emit('chat:message', { message: dto });
   }
+  emitMessageEvent(kit, msg, author.displayName);
   return mine!;
 }
+
+/** `chat.message` ou `roll.made` para módulos e API, com o público da mensagem. */
+function emitMessageEvent(kit: Kit, msg: MessageRow, authorName: string): void {
+  const audience = {
+    kind: 'message' as const,
+    authorId: msg.authorId,
+    visibility: msg.visibility,
+    recipients: msg.recipients,
+  };
+  if (msg.kind === 'roll' && msg.roll) {
+    kit.events.emit(
+      msg.campaignId,
+      'roll.made',
+      {
+        messageId: msg.id,
+        authorId: msg.authorId,
+        authorName,
+        label: msg.text,
+        expression: msg.roll.expression,
+        total: msg.roll.total,
+        dice: diceOf(msg.roll),
+        visibility: msg.visibility,
+      },
+      audience,
+    );
+  } else {
+    kit.events.emit(
+      msg.campaignId,
+      'chat.message',
+      {
+        messageId: msg.id,
+        authorId: msg.authorId,
+        authorName,
+        text: msg.text ?? '',
+        visibility: msg.visibility,
+      },
+      audience,
+    );
+  }
+}
+
+/** Cada dado rolado (descartados incluídos), na ordem. */

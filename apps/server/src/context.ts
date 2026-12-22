@@ -3,6 +3,7 @@ import type { SessionStore } from './auth/sessions.js';
 import type { Config } from './config.js';
 import type { Database } from './db/client.js';
 import type { Storage } from './storage/storage.js';
+import type { ModuleRegistry } from './modules/registry.js';
 import type { PackRegistry } from './packs/registry.js';
 import type { SystemRegistry } from './systems/registry.js';
 
@@ -15,6 +16,12 @@ export interface RealtimeNotifier {
   membershipChanged(campaignId: number, userId: number): Promise<void>;
   /** Sistema ou configuração do sistema da campanha mudou: todos recarregam. */
   systemChanged(campaignId: number): Promise<void>;
+  /** Executa uma operação de tempo real como `who` (API HTTP v1). */
+  dispatch(
+    op: string,
+    payload: unknown,
+    who: { userId: number; campaignId: number },
+  ): Promise<unknown>;
   campaignChanged(campaign: {
     id: number;
     name: string;
@@ -32,5 +39,6 @@ export interface AppContext {
   storage: Storage;
   systems: SystemRegistry;
   packs: PackRegistry;
+  modules: ModuleRegistry;
   realtime?: RealtimeNotifier;
 }

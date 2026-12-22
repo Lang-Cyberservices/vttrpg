@@ -15,6 +15,9 @@ export function registerAuthHook(app: FastifyInstance, ctx: AppContext): void {
   app.decorateRequest('userId', null);
 
   app.addHook('onRequest', async (req) => {
+    // A API pública v1 usa só token Bearer (sem cookie, então sem CSRF):
+    // uma sessão de navegador nunca vale lá.
+    if (req.url === '/v1' || req.url.startsWith('/v1/') || req.url.startsWith('/v1?')) return;
     // Defesa em profundidade contra CSRF (o cookie já é SameSite=Lax):
     // requisições que alteram estado precisam vir da origem do app.
     if (MUTATING.has(req.method)) {

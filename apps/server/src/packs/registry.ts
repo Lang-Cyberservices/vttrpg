@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   CORE_VERSION,
   PackEntrySchema,
@@ -42,6 +42,8 @@ export interface InstalledPack {
   errors: string[];
   manifest: PackManifest | null;
   entries: Map<string, PackEntryLoaded>;
+  /** Módulo de conteúdo que trouxe o pacote: só vale onde o módulo está ativo. */
+  moduleId: string | null;
 }
 
 /** Hash do conteúdo de uma entrada (nome incluído): muda quando a origem muda (RN-083). */
@@ -56,16 +58,21 @@ export class PackRegistry {
     return new PackRegistry(new Map());
   }
 
-  static async load(dir: string, systems: SystemRegistry): Promise<PackRegistry> {
+  static async load(
+    dir: string,
+    systems: SystemRegistry,
+    /** Pacotes de módulos de conteúdo (pasta do pacote e módulo dono). */
+    moduleDirs: { dir: string; moduleId: string }[] = [],
+  ): Promise<PackRegistry> {
     const found = new Map<string, InstalledPack>();
-    let folders: string[];
+    let folders: string[] = [];
     try {
       folders = (await readdir(dir, { withFileTypes: true }))
         .filter((e) => e.isDirectory())
         .map((e) => e.name)
         .sort();
     } catch {
-      return new PackRegistry(found);
+      /* sem pasta de pacotes: só os dos módulos */
     }
     for (const folder of folders) {
       let raw: string;
@@ -75,6 +82,24 @@ export class PackRegistry {
         continue;
       }
       found.set(folder, PackRegistry.inspect(folder, join(dir, folder), raw, systems));
+    }
+    for (const m of moduleDirs) {
+      const folder = basename(m.dir);
+      let raw: string;
+      try {
+        raw = await readFile(join(m.dir, 'pack.json'), 'utf8');
+      } catch {
+        continue;
+      }
+      const pack = PackRegistry.inspect(folder, m.dir, raw, systems);
+      pack.moduleId = m.moduleId;
+      if (found.has(folder)) {
+        pack.status = 'invalid';
+        pack.errors.push(`Já existe um pacote '${folder}' instalado`);
+        found.set(`${m.moduleId}/${folder}`, pack);
+        continue;
+      }
+      found.set(folder, pack);
     }
     for (const pack of found.values()) {
       if (!pack.manifest || pack.status !== 'ok') continue;
@@ -103,6 +128,7 @@ export class PackRegistry {
       errors: [],
       manifest: null,
       entries: new Map(),
+      moduleId: null,
     };
     let json: unknown;
     try {
@@ -192,10 +218,18 @@ export class PackRegistry {
     return this.packs.get(id);
   }
 
-  /** Pacote utilizável por uma campanha deste sistema (ou independente). */
-  usableFor(id: string, systemId: string): InstalledPack | null {
+  /**
+   * Pacote utilizável por uma campanha deste sistema (ou independente). Um
+   * pacote de módulo só vale com o módulo ativo na campanha.
+   */
+  usableFor(
+    id: string,
+    systemId: string,
+    modules: ReadonlySet<string> = new Set(),
+  ): InstalledPack | null {
     const p = this.packs.get(id);
     if (!p?.manifest || p.status !== 'ok') return null;
+    if (p.moduleId && !modules.has(p.moduleId)) return null;
     if (p.manifest.system && p.manifest.system.id !== systemId) return null;
     return p;
   }

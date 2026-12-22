@@ -354,6 +354,12 @@ export interface ServerToClientEvents {
   'document:removed': (p: { id: number }) => void;
   /** Conteúdo de uma fonte mudou: recarregue a lista se ela estiver aberta. */
   'compendium:changed': (p: { source: string; deleted?: boolean }) => void;
+  /** Módulos ativados, desativados, pausados ou reconfigurados: a mesa recarrega a lista. */
+  'modules:changed': (p: { moduleId: string }) => void;
+  /** Um módulo gravou uma chave (para os painéis do módulo relerem). */
+  'module:store': (p: { moduleId: string; key: string }) => void;
+  /** Macros da campanha mudaram (criadas, editadas, apagadas, compartilhadas). */
+  'macros:changed': (p: { id: number; deleted?: boolean }) => void;
   ping: (p: { sceneId: number; x: number; y: number; userId: number; color: string }) => void;
   ruler: (p: {
     sceneId: number;

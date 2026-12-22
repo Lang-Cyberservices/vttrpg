@@ -99,6 +99,21 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
     listActors(kit, s),
   );
 
+  // Um ator só, como quem pede o vê (API pública `actors.get`).
+  handle(
+    kit,
+    socket,
+    'actor:get',
+    z.object({ actorId: Id }),
+    { needsCampaign: true },
+    async ({ actorId }, s): Promise<ActorDto> => {
+      const { sc, actor } = await loadActor(s, actorId);
+      const dto = toActorDto(sc, actor, viewerOf(s));
+      if (!dto) throw notFound('Ator não encontrado');
+      return dto;
+    },
+  );
+
   // Jogadores criam os próprios personagens (critério do M2) nos tipos que o
   // sistema permite; quem cria é dono.
   handle(
@@ -140,6 +155,12 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
       });
       const sc = await reloadCtx(s, id);
       await emitActorChange(kit, s.campaign.id, id, null, sc);
+      kit.events.emit(
+        s.campaign.id,
+        'actor.created',
+        { actorId: id, name: input.name, type: type.id },
+        { kind: 'gm' },
+      );
       return toActorDto(sc, sc.actors.get(id)!, viewerOf(s))!;
     },
   );
@@ -248,6 +269,7 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
           .where(and(eq(changeLog.entity, 'actor'), eq(changeLog.entityId, actorId)));
       });
       await emitActorChange(kit, s.campaign.id, actorId, sc, null);
+      kit.events.emit(s.campaign.id, 'actor.deleted', { actorId }, { kind: 'gm' });
       // RN-037: os tokens continuam na cena, só perdem o vínculo (FK set null).
       if (linked.length) {
         const viewers = await campaignViewers(kit, s.campaign.id);
@@ -318,7 +340,14 @@ export function registerActorHandlers(kit: Kit, socket: IoSocket): void {
       });
       const after = await reloadCtx(s, id);
       await emitActorChange(kit, s.campaign.id, id, null, after);
-      return toActorDto(after, after.actors.get(id)!, viewerOf(s))!;
+      const copy = after.actors.get(id)!;
+      kit.events.emit(
+        s.campaign.id,
+        'actor.created',
+        { actorId: id, name: copy.name, type: copy.type },
+        { kind: 'gm' },
+      );
+      return toActorDto(after, copy, viewerOf(s))!;
     },
   );
 

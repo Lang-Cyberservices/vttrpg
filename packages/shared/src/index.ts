@@ -15,3 +15,5 @@ export * from './combat.js';
 export * from './compendium.js';
 export * from './journal.js';
 export * from './transfer.js';
+export * from './modules.js';
+export * from './macros.js';

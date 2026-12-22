@@ -1,0 +1,15 @@
+{
+  "id": "tabelas-exemplo",
+  "name": { "pt-BR": "Tabelas de exemplo", "en": "Sample tables" },
+  "description": {
+    "pt-BR": "Um módulo só de conteúdo: tabelas aleatórias para improvisar, em qualquer sistema.",
+    "en": "A content-only module: random tables for improvising, for any system."
+  },
+  "version": "1.0.0",
+  "apiVersion": "^1.0.0",
+  "minPlatformVersion": "0.7.0",
+  "license": "CC0-1.0",
+  "authors": ["vttrpg"],
+  "kinds": ["content"],
+  "packs": ["packs/tabelas-exemplo"]
+}

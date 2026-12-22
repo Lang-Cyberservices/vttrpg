@@ -1,0 +1,17 @@
+{
+  "name": "@vttrpg/sdk",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Tipos e auxiliares para escrever módulos do vttrpg (API pública 1.x).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vttrpg/shared": "*"
+  }
+}

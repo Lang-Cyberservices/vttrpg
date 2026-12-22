@@ -202,6 +202,12 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       const [res] = await ctx.db.insert(tokens).values(values);
       const row = await reload(res.insertId);
       await emitTokenChange(kit, s.campaign, scene.id, null, row, sc);
+      kit.events.emit(
+        s.campaign.id,
+        'token.created',
+        { tokenId: row.id, sceneId: scene.id, actorId: row.actorId, name: row.name },
+        { kind: 'gm' },
+      );
       return toTokenDto(row, sc, viewer);
     },
   );
@@ -255,6 +261,21 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
         });
       }
       await emitTokenChange(kit, s.campaign, scene.id, before, after, afterSc);
+      if (after.x !== before.x || after.y !== before.y) {
+        kit.events.emit(
+          s.campaign.id,
+          'token.moved',
+          {
+            tokenId: after.id,
+            sceneId: scene.id,
+            x: after.x,
+            y: after.y,
+            fromX: before.x,
+            fromY: before.y,
+          },
+          { kind: 'gm' },
+        );
+      }
       return toTokenDto(after, afterSc, viewer);
     },
   );
@@ -291,6 +312,12 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       await removeTokenFromCombat(kit, s.campaign, tokenId);
       await ctx.db.delete(tokens).where(eq(tokens.id, tokenId));
       await emitTokenChange(kit, s.campaign, scene.id, row, null, sc);
+      kit.events.emit(
+        s.campaign.id,
+        'token.deleted',
+        { tokenId, sceneId: scene.id },
+        { kind: 'gm' },
+      );
       return { tokenId };
     },
   );

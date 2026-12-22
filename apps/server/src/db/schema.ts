@@ -42,6 +42,11 @@ import {
   type EntryContent,
   type SessionInfo,
   type SourceRef,
+  MACRO_KINDS,
+  type ApiScope,
+  type Capability,
+  type MacroStep,
+  type ModuleSettings,
 } from '@vttrpg/shared';
 import type { RollResult } from '@vttrpg/dice';
 
@@ -669,4 +674,115 @@ export const documentVersions = mysqlTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('document_versions_n_idx').on(t.documentId, t.n)],
+);
+
+/** Módulos ativos por campanha (RN-114): capacidades aprovadas pelo mestre. */
+export const campaignModules = mysqlTable(
+  'campaign_modules',
+  {
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    moduleId: varchar('module_id', { length: 64 }).notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    granted: json('granted')
+      .$type<Capability[]>()
+      .notNull()
+      .default(sql`(JSON_ARRAY())`),
+    /** Versão do módulo cujas capacidades foram aprovadas. */
+    approvedVersion: varchar('approved_version', { length: 32 }),
+    settings: json('settings')
+      .$type<ModuleSettings>()
+      .notNull()
+      .default(sql`(JSON_OBJECT())`),
+    /** Mestre que ativou: é em nome dele que o módulo de servidor age. */
+    enabledBy: fk('enabled_by').references(() => users.id, { onDelete: 'set null' }),
+    /** Motivo da pausa automática (falhas seguidas). */
+    pausedReason: varchar('paused_reason', { length: 300 }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.moduleId] })],
+);
+
+/** Dados guardados por um módulo numa campanha (chave -> JSON). */
+export const moduleStore = mysqlTable(
+  'module_store',
+  {
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    moduleId: varchar('module_id', { length: 64 }).notNull(),
+    key: varchar('key', { length: 100 }).notNull(),
+    value: json('value').notNull(),
+    size: int('size', { unsigned: true }).notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.moduleId, t.key] })],
+);
+
+/** Macros (RN-100..103). */
+export const macros = mysqlTable(
+  'macros',
+  {
+    id: id(),
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    ownerId: fk('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 60 }).notNull(),
+    icon: varchar('icon', { length: 16 }).notNull().default('⚡'),
+    kind: mysqlEnum('kind', MACRO_KINDS).notNull(),
+    steps: json('steps')
+      .$type<MacroStep[]>()
+      .notNull()
+      .default(sql`(JSON_ARRAY())`),
+    script: mediumtext('script').notNull(),
+    shared: boolean('shared').notNull().default(false),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('macros_campaign_idx').on(t.campaignId, t.ownerId)],
+);
+
+/** Barra de atalhos de macros de cada pessoa numa campanha. */
+export const macroSlots = mysqlTable(
+  'macro_slots',
+  {
+    campaignId: fk('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    userId: fk('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    slot: int('slot').notNull(),
+    macroId: fk('macro_id')
+      .notNull()
+      .references(() => macros.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.userId, t.slot] })],
+);
+
+/** Tokens pessoais da API pública (só o hash é guardado). */
+export const apiTokens = mysqlTable(
+  'api_tokens',
+  {
+    id: id(),
+    userId: fk('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 60 }).notNull(),
+    prefix: varchar('prefix', { length: 16 }).notNull().unique(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    scopes: json('scopes').$type<ApiScope[]>().notNull(),
+    /** Só esta campanha; null = qualquer campanha em que a pessoa participa. */
+    campaignId: fk('campaign_id').references(() => campaigns.id, { onDelete: 'cascade' }),
+    expiresAt: datetime('expires_at', { fsp: 3 }),
+    lastUsedAt: datetime('last_used_at', { fsp: 3 }),
+    revokedAt: datetime('revoked_at', { fsp: 3 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('api_tokens_user_idx').on(t.userId)],
 );

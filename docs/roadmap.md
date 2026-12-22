@@ -11,7 +11,7 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 | M4 Visão e luz                       | ✅ concluído | Portar o motor de visão do PlanarAlly                          |
 | M5 Combate e inventário              | ✅ concluído | Fase 3 da spec                                                 |
 | M6 Compêndios, diário, import/export | ✅ concluído | Fases 4, 12 e 15 da spec                                       |
-| M7 Módulos e SDK                     |              | Fase 5 da spec                                                 |
+| M7 Módulos e SDK                     | ✅ concluído | Fase 5 da spec                                                 |
 | M8 Ecossistema                       |              | Fase 6 da spec                                                 |
 
 ## M0 — Fundação ✅
@@ -339,11 +339,10 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Espaços de magia e preparação.
 - Mostrar um documento na tela dos jogadores.
 - Edição colaborativa em tempo real do diário (hoje há escrita otimista com conflito).
-- Módulos no export (o campo `modules` está reservado para o M7).
 - Cópias de imagem feitas dentro de uma transação que depois falha podem deixar arquivos órfãos no armazenamento.
 - Pacotes são lidos só na subida do servidor.
 
-## M7 — Módulos e SDK (Fase 5 da spec)
+## M7 — Módulos e SDK (Fase 5 da spec) ✅
 
 - API pública versionada (RN-110, RN-115).
 - Eventos do núcleo (RN-112, RN-104).
@@ -351,6 +350,45 @@ Marcos incrementais: ao fim de cada um, a aplicação continua funcionando (seç
 - Módulos de servidor em sandbox (RN-116).
 - Macros (RN-100…103).
 - **Critério:** um desenvolvedor cria uma extensão sem mudar o núcleo.
+
+### O que foi entregue
+
+- **Uma porta só para as operações:** `handle()` registra cada operação de tempo real em `kit.ops`; `dispatch()` executa a mesma operação fora do socket, com o mesmo schema Zod, as mesmas regras (`write`, `gmOnly`) e a mesma função. Módulos, macros e a API HTTP usam só `dispatch`, então não existe caminho de autorização novo.
+- **API pública 1.0.0** (`PUBLIC_API` em `packages/shared`, `CORE_VERSION = 0.7.0`): 14 nomes estáveis (`actors.*`, `sheet.update`, `tokens.*`, `chat.send`, `dice.roll`, `combat.get`, `actions.run`, `items.use`, `damage.apply`, `effects.add`), cada um com a capacidade e o escopo que exige. Mudanças em `docs/api/CHANGELOG.md`.
+- **Eventos (RN-112):** 14 eventos emitidos depois do commit (`actor.*`, `token.*`, `roll.made`, `chat.message`, `combat.*`, `item.used`, `effect.*`), com público (`all`, `gm` ou a visibilidade da mensagem) e profundidade: um evento causado por outro sobe um nível, e acima de 3 é descartado (sem laços). Cada evento também vai para um canal Redis por campanha (SSE da API).
+- **Automações de sistema (RN-104):** chave `automations` no manifesto (`on`, `if`, `action`, `actorTypes`, `visibility`), para `combat.turn` e `combat.started`; a ação roda com a autoridade do mestre e uma automação nunca dispara outra. **`srd5` 0.1.4:** teste contra a morte automático no turno de um PJ com `pv.value <= 0`.
+- **Módulos** (`modules/<id>/module.json`, `MODULES_DIR`; guia em `docs/modules.md`):
+  - tipos `interface`, `integration`, `content`, `gm-tool` e `system` (RN-111); dependências com faixa (RN-113); sistemas compatíveis; configurações tipadas; painéis; pacotes de conteúdo;
+  - estado com motivo: `ok`, `invalid`, `incompatible`, `missing-dependency`, `disabled` (o administrador desliga código de servidor ou rede com `MODULES_ALLOW_SERVER` e `MODULES_ALLOW_NET`);
+  - por campanha (migração `0008`): o mestre ativa aprovando exatamente as capacidades pedidas, com os motivos (RN-114); versão nova que pede mais, sistema incompatível, dependência ausente ou 5 falhas seguidas deixam o módulo **parado** com o motivo; desativar recusa enquanto um dependente estiver ativo;
+  - `module_store`: até 1 MB de dados por módulo e campanha.
+- **Código de servidor isolado (RN-116):** QuickJS em WASM (`quickjs-emscripten`), uma instância por (campanha, módulo) e por processo, criada no primeiro evento e descartada após 10 min ociosa ou quando muda versão, capacidades ou configurações. Limites: 32 MB, 100 ms de CPU por entrada, 5 s por chamada, 20 chamadas pendentes, pilha de 256 KB. Sem `require`, `process`, `fetch` nem disco; só `vtt` e `console`. O módulo age como o mestre que o ativou, e só pelos nomes da API cobertos pelas capacidades. Uma instância interrompida é abandonada (o runtime pode ficar inconsistente). Logs nas últimas 200 linhas por módulo (Redis).
+- **Rede dos módulos (`net`):** só https na porta 443, hosts do manifesto (curinga só para subdomínios), sem credenciais na URL, sem IP literal, DNS conferido contra faixas internas (IPv4/IPv6, inclusive IPv4 mapeado), 5 s, 64 KB de envio, 256 KB de resposta, sem seguir redirecionamentos.
+- **Painéis (iframe):** `GET /modules/:id/files/*` serve só a pasta do módulo (extensões permitidas, nunca `server.js` nem `module.json`); HTML com `Content-Security-Policy: sandbox allow-scripts; connect-src 'none'; ...` e o SDK `/sdk/vtt-client.js` injetado por caminho relativo. O iframe é `sandbox="allow-scripts"` sem `allow-same-origin`: origem opaca, sem cookie, sem rede. A ponte (`apps/web/src/modules/bridge.ts`) confere cada `vtt:call` contra a API pública e as capacidades e chama como o usuário que vê o painel; repassa `chat.message`, `roll.made` (já projetados para ele) e `store.changed`.
+- **Macros (RN-100…103):** tabelas `macros` e `macro_slots`; passos `action`, `roll`, `message`, `modify`, `damage`, `heal`, `consume` e `condition`, cada um uma operação comum com a sessão de quem roda; script no mesmo sandbox, efêmero, com `vtt.api` e `vtt.context` (só o mestre escreve script, a não ser que a campanha ligue `allowPlayerScripts`); macros compartilhadas; barra com 10 atalhos por pessoa (teclas 1…0).
+- **API HTTP v1 e tokens** (`docs/api/v1.md`): tokens pessoais `vtt_<prefixo>_<segredo>` (sha256 no banco, mostrados uma vez), com escopos `read`/`write`/`chat`, campanha opcional e validade; `GET /v1/me`, `GET /v1/campaigns`, `POST /v1/campaigns/:id/call/:nome`, SSE em `GET /v1/campaigns/:id/events` (só o que o dono do token veria; rolagem às cegas própria sai sem o resultado); Bearer só em `/v1` (cookie não vale lá, token não vale fora); 60 chamadas por minuto por token.
+- **SDK** (`packages/sdk`, `@vttrpg/sdk`): tipos do manifesto, dos eventos, das chamadas e dos objetos `vtt` de servidor, macro e painel; `defineManifest` e `defineModule`.
+- **Exemplos sem tocar no núcleo:** `anunciar-turno` (servidor + `net` opcional para webhook do Discord), `painel-criticos` (servidor conta 20 e 1 naturais em rolagens públicas e o painel mostra) e `tabelas-exemplo` (módulo só de conteúdo).
+- **Export/import:** `manifest.modules` lista os ativos; `modules.json` leva configurações e dados (entram **desativados**, aguardando nova aprovação; ausentes viram aviso); `macros.json` leva as macros (quem importa vira dono).
+- **Web:** aba **Módulos** do mestre (ativar com o diálogo de capacidades, configurar, registro, macros com script), painéis dos módulos como abas, barra e janela de macros, página **Conta** com tokens da API.
+- **Testes:** unitários do sandbox, da rede, do manifesto, do catálogo e do SDK; integração em `modules.int.test.ts`, `macros.int.test.ts`, `api-v1.int.test.ts` e o export/import.
+
+**Decisões que mudaram em relação ao plano**
+
+- A gestão de módulos ficou numa aba da mesa, não na página da campanha: as operações são de tempo real e já exigem a sessão da campanha.
+- `combat.ended` não dispara automações: o combate já não existe quando o evento sai.
+- Uma instância WASM por máquina isolada (cerca de 3 ms): uma instância compartilhada abortava ao descartar um runtime interrompido.
+- As falhas seguidas contam por (campanha, módulo), não por instância, para sobreviver à troca de uma instância interrompida.
+- O SDK do painel é injetado pelo servidor no HTML: um caminho absoluto quebraria atrás do prefixo `/api`.
+
+### Pendências conhecidas
+
+- Ganchos que vetam operações antes de acontecerem (hoje os eventos só avisam depois).
+- Catálogo e instalação de módulos pela interface (M8); hoje o administrador copia a pasta e reinicia.
+- Painéis que alteram a ficha ou o mapa por dentro; painéis em janela flutuante.
+- Eventos de token e ator para os painéis (hoje só chat, rolagens e dados do módulo).
+- O cache de módulos ativos dura 3 s em outros processos: uma desativação pode levar esse tempo para valer em todos.
+- O navegador embutido do app de desenvolvimento bloqueia iframes isolados; em navegadores comuns funciona (verificado com Chrome headless).
 
 ## M8 — Ecossistema (Fase 6 da spec)
 

@@ -282,6 +282,38 @@ export function registerCombatHandlers(kit: Kit, socket: IoSocket): void {
     return state;
   }
 
+  /** Público de um evento de combate: todos só se a cena for a ativa. */
+  const combatAudience = (s: Session, sceneId: number, hidden = false) =>
+    !hidden && s.campaign.activeSceneId === sceneId
+      ? ({ kind: 'all' } as const)
+      : ({ kind: 'gm' } as const);
+
+  /** `combat.turn` com quem ganhou a vez (nome oculto vira null para o público). */
+  async function emitTurn(s: Session, sceneId: number) {
+    const state = await loadCombatState(ctx.db, { sceneId });
+    if (!state?.combat.started) return;
+    const active = state.combatants.find((c) => c.id === state.combat.activeCombatantId);
+    const token = active ? state.tokens.get(active.tokenId) : undefined;
+    // Oculto também quando a cena não é a ativa: os jogadores não a veem.
+    const hidden =
+      !!active?.hidden || token?.layer === 'gm' || s.campaign.activeSceneId !== sceneId;
+    kit.events.emit(
+      s.campaign.id,
+      'combat.turn',
+      {
+        combatId: state.combat.id,
+        sceneId,
+        round: state.combat.round,
+        combatantId: active?.id ?? null,
+        tokenId: token?.id ?? null,
+        actorId: token?.actorId ?? null,
+        name: token?.name ?? null,
+        hidden,
+      },
+      combatAudience(s, sceneId, hidden),
+    );
+  }
+
   async function dtoFor(s: Session, sceneId: number) {
     return combatFor(kit, s.campaign, sceneId, { userId: s.userId, role: s.role });
   }
@@ -380,6 +412,13 @@ export function registerCombatHandlers(kit: Kit, socket: IoSocket): void {
       return state.combat.sceneId;
     });
     await emitCombat(kit, s.campaign, sceneId);
+    kit.events.emit(
+      s.campaign.id,
+      'combat.started',
+      { combatId: input.combatId, sceneId },
+      combatAudience(s, sceneId),
+    );
+    await emitTurn(s, sceneId);
     return dtoFor(s, sceneId);
   });
 
@@ -452,6 +491,7 @@ export function registerCombatHandlers(kit: Kit, socket: IoSocket): void {
     });
     await emitCombat(kit, s.campaign, result.sceneId);
     await emitEffectActors(kit, s.campaign, result.touched);
+    await emitTurn(s, result.sceneId);
     return dtoFor(s, result.sceneId);
   });
 
@@ -464,6 +504,12 @@ export function registerCombatHandlers(kit: Kit, socket: IoSocket): void {
       .where(eq(effects.combatId, state.combat.id));
     await ctx.db.delete(combats).where(eq(combats.id, state.combat.id));
     await emitCombat(kit, s.campaign, state.combat.sceneId);
+    kit.events.emit(
+      s.campaign.id,
+      'combat.ended',
+      { combatId: state.combat.id, sceneId: state.combat.sceneId },
+      combatAudience(s, state.combat.sceneId),
+    );
     await emitEffectActors(
       kit,
       s.campaign,

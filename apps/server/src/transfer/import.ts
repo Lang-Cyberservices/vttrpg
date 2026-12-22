@@ -11,6 +11,7 @@ import {
   CAMPAIGN_EXPORT_VERSION,
   CORE_VERSION,
   MAX_ASSET_BYTES,
+  normalizeModuleSettings,
   parseVersion,
   type ImportReportDto,
 } from '@vttrpg/shared';
@@ -19,6 +20,7 @@ import {
   actors,
   assets,
   campaignMembers,
+  campaignModules,
   campaigns,
   chatMessages,
   combatants,
@@ -30,6 +32,8 @@ import {
   effects,
   items,
   lights,
+  macros,
+  moduleStore,
   sceneFloors,
   scenes,
   systemConfigs,
@@ -38,6 +42,7 @@ import {
 } from '../db/schema.js';
 import { AppError, badRequest } from '../http/errors.js';
 import { contentHash } from '../packs/registry.js';
+import { MAX_MODULE_STORE } from '../services/modules.js';
 import { detectImage } from '../services/assets.js';
 import { writeLinks } from '../services/journal.js';
 import { FILES, ManifestSchema, REQUIRED_FILES, type FileData, type FileName } from './format.js';
@@ -207,7 +212,10 @@ export function checkImport(ctx: AppContext, zip: ZipContents): CheckedImport {
     const raw = parseJson(name);
     if (raw === undefined) {
       if (REQUIRED_FILES.includes(name) && !zip.json.has(name)) report.errors.push(`Falta ${name}`);
-      if (name === 'chat.json') data['chat.json'] = [];
+      // Opcionais (e ausentes em exports anteriores ao M7).
+      if (name === 'chat.json' || name === 'modules.json' || name === 'macros.json') {
+        (data as Record<string, unknown>)[name] = [];
+      }
       continue;
     }
     const parsed = FILES[name].safeParse(raw);
@@ -275,11 +283,26 @@ export function checkImport(ctx: AppContext, zip: ZipContents): CheckedImport {
   }
   if (d['chat.json'].length)
     report.warnings.push('As mensagens do chat aparecem como enviadas por você');
+  for (const mod of d['modules.json']) {
+    const here = ctx.modules.get(mod.id);
+    if (!here?.manifest || here.status !== 'ok') {
+      report.warnings.push(`Módulo '${mod.id}' não está disponível aqui: fica de fora`);
+    } else {
+      report.warnings.push(`Módulo '${mod.id}' entra desativado: ative e aprove as capacidades`);
+    }
+  }
+  if (d['macros.json'].some((mm) => mm.ownerRef !== null && memberRefIsOther(d, mm.ownerRef))) {
+    report.warnings.push('Macros de outros participantes passam a ser suas');
+  }
   report.errors = [...new Set(report.errors)].slice(0, 30);
   report.warnings = [...new Set(report.warnings)].slice(0, 30);
   report.ok = report.errors.length === 0;
   (d as FileData & { _assets: Set<number> })._assets = assetIds;
   return { report, data: report.ok ? d : null };
+}
+
+function memberRefIsOther(d: FileData, ref: number): boolean {
+  return d['members.json'].find((m) => m.ref === ref)?.role !== 'gm';
 }
 
 /** Data do arquivo; inválida vira agora. */
@@ -598,6 +621,52 @@ export async function applyImport(
             createdAt: toDate(m.createdAt),
           })),
         );
+      }
+
+      // Módulos entram desativados (o mestre aprova as capacidades de novo).
+      for (const mod of data['modules.json']) {
+        const here = ctx.modules.get(mod.id);
+        if (!here?.manifest || here.status !== 'ok') continue;
+        let settings = {};
+        try {
+          settings = normalizeModuleSettings(here.manifest.settings, mod.settings);
+        } catch {
+          /* configurações que não valem mais: ficam as padrão */
+        }
+        await tx.insert(campaignModules).values({
+          campaignId: cid,
+          moduleId: mod.id,
+          enabled: false,
+          granted: [],
+          approvedVersion: null,
+          settings,
+          enabledBy: null,
+        });
+        let total = 0;
+        for (const item of mod.store) {
+          const json = JSON.stringify(item.value ?? null);
+          total += json.length;
+          if (total > MAX_MODULE_STORE) break;
+          await tx.insert(moduleStore).values({
+            campaignId: cid,
+            moduleId: mod.id,
+            key: item.key,
+            value: item.value as never,
+            size: json.length,
+          });
+        }
+      }
+      for (const mm of data['macros.json']) {
+        await tx.insert(macros).values({
+          campaignId: cid,
+          ownerId: userId,
+          name: mm.name,
+          icon: mm.icon,
+          kind: mm.kind,
+          steps: mm.steps,
+          script: mm.script,
+          shared: mm.shared,
+        });
       }
 
       if (camp.activeSceneId !== null && sceneMap.has(camp.activeSceneId)) {

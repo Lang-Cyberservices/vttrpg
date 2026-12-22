@@ -1,0 +1,33 @@
+{
+  "id": "tabelas-exemplo",
+  "name": { "pt-BR": "Tabelas de exemplo", "en": "Sample tables" },
+  "version": "1.0.0",
+  "minPlatformVersion": "0.7.0",
+  "license": "CC0-1.0",
+  "attribution": "Domínio público (CC0).",
+  "authors": ["vttrpg"],
+  "dependencies": [],
+  "entries": [
+    {
+      "key": "nomes-taverna",
+      "name": "Nomes de taverna (1d8)",
+      "folder": "Tabelas",
+      "kind": "document",
+      "content": "# Nomes de taverna\n\nRole `1d8`.\n\n| d8 | Nome |\n|---|---|\n| 1 | O Javali Tonto |\n| 2 | A Caneca Rachada |\n| 3 | O Último Lampião |\n| 4 | A Raposa e o Corvo |\n| 5 | O Barril Sem Fundo |\n| 6 | A Estalagem do Vau |\n| 7 | O Dragão Cochilando |\n| 8 | A Ponte Torta |\n"
+    },
+    {
+      "key": "rumores",
+      "name": "Rumores na estrada (1d6)",
+      "folder": "Tabelas",
+      "kind": "document",
+      "content": "# Rumores na estrada\n\nRole `1d6`.\n\n1. Uma carroça de sal sumiu perto do moinho velho.\n2. O guarda da ponte aceita qualquer moeda, até as falsas.\n3. Luzes azuis aparecem no pântano em noites sem lua.\n4. A filha do ferreiro anda treinando com uma espada élfica.\n5. Alguém está comprando todos os mapas da região.\n6. O sino do templo tocou sozinho três vezes ontem.\n"
+    },
+    {
+      "key": "clima",
+      "name": "Clima do dia (2d6)",
+      "folder": "Tabelas",
+      "kind": "document",
+      "content": "# Clima do dia\n\nRole `2d6`.\n\n| 2d6 | Clima |\n|---|---|\n| 2 | Tempestade: viagem pela metade |\n| 3–4 | Chuva forte |\n| 5–6 | Garoa e névoa |\n| 7–8 | Nublado |\n| 9–10 | Céu limpo |\n| 11 | Calor forte |\n| 12 | Fenômeno estranho (o mestre escolhe) |\n"
+    }
+  ]
+}

@@ -70,6 +70,15 @@ Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são
 - O import valida tudo antes de gravar (`checkImport`), grava as imagens, depois cria a campanha nova numa transação, trocando todos os ids; se o banco falhar, as imagens gravadas são apagadas.
 - Participantes não viajam: o arquivo só guarda referências (nome e papel), e a posse vira vazia na campanha nova.
 
+## Extensões: módulos, macros e API pública
+
+- **Porta única:** toda operação de tempo real é registrada em `kit.ops` por `handle()`; `dispatch(kit, op, payload, { userId, campaignId })` (`apps/server/src/realtime/kit.ts`) relê o papel na campanha e aplica o mesmo schema, as mesmas regras e a mesma função. Módulos, macros e a API HTTP v1 só entram por aí, com a lista fechada `PUBLIC_API` (`packages/shared/src/modules.ts`).
+- **Eventos:** `EventBus` (`apps/server/src/modules/events.ts`) entrega depois do commit, em `setImmediate`, com público (`all`, `gm` ou visibilidade de mensagem) e profundidade carregada por `AsyncLocalStorage` (`eventOrigin`); acima de 3 é descartado. Ouvintes: runtime dos módulos, automações dos sistemas e o canal Redis `vtt-ev:<env>:<campanha>` lido pelo SSE da API.
+- **Runtime de módulos** (`apps/server/src/modules/`): `registry.ts` lê `MODULES_DIR`; `runtime.ts` mantém uma máquina QuickJS por (campanha, módulo) por processo, com fila por máquina, falhas contadas por módulo e varredura de ociosas; `sandbox.ts` isola (memória, CPU, pilha, prazos, chamadas pendentes) e só expõe `vtt` e `console`; `net.ts` faz a saída HTTP autorizada. O módulo age como o mestre que o ativou, limitado às capacidades aprovadas.
+- **Painéis:** iframe `sandbox="allow-scripts"` (origem opaca) servido com CSP `sandbox`; a ponte `postMessage` (`apps/web/src/modules/bridge.ts`) é o único caminho até a mesa e chama como o usuário que vê o painel.
+- **Macros:** passos viram operações comuns com a sessão de quem roda; scripts usam uma máquina descartável com a mesma API (RN-103).
+- **API v1** (`apps/server/src/http/v1-routes.ts`): token Bearer só em `/v1`, escopo por nome, campanha do token, limite por minuto em Redis e SSE projetado por leitor.
+
 ## Persistência
 
 - MySQL 8.4 é a fonte da verdade (RNF-003). Os dados de ficha ficam em colunas `JSON`, validadas contra o schema do sistema.
@@ -88,4 +97,5 @@ Um combate por cena (`combats`, `combatants`). A ordem e o avanço de turno são
 - As fórmulas não executam código: só o parser próprio, com funções em lista fechada.
 - Os dados usam `crypto.getRandomValues` com amostragem por rejeição. O resultado oficial vem sempre do servidor.
 - Os limites de tamanho de expressão, quantidade de dados e profundidade de fórmula protegem contra DoS.
-- O código de terceiros (módulos de servidor, M7) roda em sandbox com capacidades declaradas.
+- O código de terceiros (módulos de servidor) roda em QuickJS/WASM com capacidades aprovadas pelo mestre, limites de memória, CPU e tempo, e saída de rede só para hosts declarados, conferida contra endereços internos depois do DNS.
+- Painéis de módulos rodam em iframe de origem opaca, sem cookie nem rede (CSP `connect-src 'none'`); tokens de API guardam só o hash e não valem fora de `/v1`.

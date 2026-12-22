@@ -11,6 +11,8 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const defaultSystemsDir = fileURLToPath(new URL('../../../systems', import.meta.url));
 /** Pasta com os pacotes de conteúdo (um subdiretório com pack.json por pacote). */
 const defaultPacksDir = fileURLToPath(new URL('../../../packs', import.meta.url));
+/** Pasta com os módulos instalados (um subdiretório com module.json por módulo). */
+const defaultModulesDir = fileURLToPath(new URL('../../../modules', import.meta.url));
 
 const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
 
@@ -43,6 +45,11 @@ const ConfigSchema = z
 
     SYSTEMS_DIR: z.string().default(defaultSystemsDir),
     PACKS_DIR: z.string().default(defaultPacksDir),
+    MODULES_DIR: z.string().default(defaultModulesDir),
+    /** O administrador permite código de módulo no servidor (QuickJS isolado). */
+    MODULES_ALLOW_SERVER: bool.default(true),
+    /** O administrador permite módulos chamarem a rede (só hosts aprovados, https). */
+    MODULES_ALLOW_NET: bool.default(true),
     /** Tamanho máximo do zip de importação de campanha. */
     IMPORT_MAX_BYTES: z.coerce
       .number()

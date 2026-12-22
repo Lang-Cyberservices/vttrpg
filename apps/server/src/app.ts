@@ -13,6 +13,9 @@ import { registerInviteRoutes } from './http/invite-routes.js';
 import { registerPackRoutes } from './http/pack-routes.js';
 import { registerTransferRoutes } from './http/transfer-routes.js';
 import { registerSystemRoutes } from './http/system-routes.js';
+import { registerModuleRoutes } from './http/module-routes.js';
+import { registerTokenRoutes } from './http/token-routes.js';
+import { registerV1Routes } from './http/v1-routes.js';
 import { registerHealthRoutes } from './routes/health.js';
 
 export const VERSION = '0.1.0';
@@ -42,6 +45,9 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerSystemRoutes(app, ctx);
   registerPackRoutes(app, ctx);
   registerTransferRoutes(app, ctx);
+  registerModuleRoutes(app, ctx);
+  registerTokenRoutes(app, ctx);
+  registerV1Routes(app, ctx);
 
   return app;
 }
