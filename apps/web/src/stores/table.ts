@@ -106,6 +106,8 @@ export const useTableStore = defineStore('table', () => {
   const pingListeners = new Set<(p: PingEvent) => void>();
   const rulerListeners = new Set<(r: RulerEvent) => void>();
   const explorationListeners = new Set<(sceneId: number) => void>();
+  /** Rolagens recebidas ao vivo (não o histórico), para a animação dos dados. */
+  const rollListeners = new Set<(message: ChatMessageDto) => void>();
 
   const isGm = computed(() => me.value?.role === 'gm');
   const viewer = computed(() => me.value ?? { userId: 0, role: 'observer' as const });
@@ -233,6 +235,10 @@ export const useTableStore = defineStore('table', () => {
     if (messages.value.some((m) => m.id === message.id)) return;
     messages.value.push(message);
     if (messages.value.length > 500) messages.value.splice(0, messages.value.length - 500);
+    // Só mensagens ao vivo passam por aqui (o histórico entra direto em
+    // `messages`); a deduplicação acima garante uma animação por rolagem,
+    // mesmo quando o autor recebe pelo socket e pelo ack.
+    if (message.kind === 'roll' && message.roll) rollListeners.forEach((fn) => fn(message));
   }
 
   function upsertActor(actor: ActorDto): void {
@@ -1051,6 +1057,10 @@ export const useTableStore = defineStore('table', () => {
     rulerListeners.add(fn);
     return () => rulerListeners.delete(fn);
   }
+  function onRoll(fn: (message: ChatMessageDto) => void): () => void {
+    rollListeners.add(fn);
+    return () => rollListeners.delete(fn);
+  }
 
   return {
     socket,
@@ -1113,6 +1123,7 @@ export const useTableStore = defineStore('table', () => {
     ruler,
     onPing,
     onRuler,
+    onRoll,
     flash,
     walls,
     lights,

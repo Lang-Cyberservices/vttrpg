@@ -15,6 +15,8 @@ import ActorsPanel from '../components/table/ActorsPanel.vue';
 import ChatPanel from '../components/table/ChatPanel.vue';
 import CombatTracker from '../components/table/CombatTracker.vue';
 import CompendiumPanel from '../components/table/CompendiumPanel.vue';
+import DiceOverlay from '../components/table/DiceOverlay.vue';
+import DiceTray from '../components/table/DiceTray.vue';
 import DocumentWindow from '../components/table/DocumentWindow.vue';
 import JournalPanel from '../components/table/JournalPanel.vue';
 import MacroBar from '../components/table/MacroBar.vue';
@@ -371,6 +373,7 @@ function viewCenter() {
   <div class="table">
     <div class="stage" @dragover="onStageDragOver" @drop="onStageDrop">
       <div ref="host" class="canvas-host" />
+      <DiceOverlay />
 
       <div class="toolbar" role="toolbar">
         <RouterLink
@@ -396,6 +399,7 @@ function viewCenter() {
         <button type="button" class="icon" :title="t('game.tools.center')" @click="centerView">
           ⌖
         </button>
+        <DiceTray />
         <button
           v-if="table.isGm && table.scene && !table.readOnly"
           type="button"
