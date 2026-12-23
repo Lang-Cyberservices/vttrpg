@@ -36,7 +36,8 @@ describe('storage', () => {
     await expect(s.put('../fora.txt', Buffer.from('x'), 'text/plain')).rejects.toThrow('inválida');
   });
 
-  it('S3 (MinIO de dev): put/get/delete', async () => {
+  // O CI não sobe o MinIO (as imagens saíram do Docker Hub): SKIP_S3_TESTS=1 lá.
+  it.skipIf(process.env.SKIP_S3_TESTS === '1')('S3 (MinIO de dev): put/get/delete', async () => {
     const config = await testConfig({
       STORAGE_DRIVER: 's3',
       S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:9000',

@@ -25,15 +25,16 @@ jobs:
       - run: cp .env.example .env
       - run: npm ci --no-audit --no-fund
 
-      - name: Infra dos testes de integração (MariaDB, Redis, MinIO)
-        run: |
-          docker compose up -d --wait mariadb redis minio
-          docker compose up minio-init
+      # Sem MinIO: as imagens minio/minio e minio/mc saíram do Docker Hub e do Quay.
+      - name: Infra dos testes de integração (MariaDB, Redis)
+        run: docker compose up -d --wait mariadb redis
 
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
+        env:
+          SKIP_S3_TESTS: '1'
       - run: npm run build
 
   deploy:
