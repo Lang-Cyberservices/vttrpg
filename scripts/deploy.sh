@@ -9,7 +9,6 @@
 #   SERVICE      serviço systemd reiniciado com `sudo -n systemctl restart` (padrão: mesa-rpg)
 #   RESTART_CMD  substitui o restart pelo systemd
 #   HEALTH_URL   /health da API conferido depois do restart (padrão: https://rpg.lang.dev.br/api/health)
-#   WEB_ROOT     pasta que o nginx serve, para onde vai o build do front (padrão: /var/www/rpg.lang.dev.br)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -18,7 +17,6 @@ TARGET=${1:-origin/main}
 ENV_FILE=${ENV_FILE:-$ROOT/.env}
 NODE_DIR=${NODE_DIR:-/opt/node24/bin}
 SERVICE=${SERVICE:-mesa-rpg}
-WEB_ROOT=${WEB_ROOT:-/var/www/rpg.lang.dev.br}
 HEALTH_URL=${HEALTH_URL:-https://rpg.lang.dev.br/api/health}
 
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -44,7 +42,20 @@ log "Instalando dependências"
 npm ci --no-audit --no-fund
 
 log "Compilando"
-npm run build
+npm run build -w @vttrpg/server
+# O nginx serve apps/web/dist: o front compila ao lado e só entra no lugar depois que a API
+# subir. Os assets da versão anterior vão junto por 30 dias (abas abertas ainda pedem chunks
+# dela); os nomes têm hash, então um arquivo igual nas duas versões é o mesmo conteúdo.
+WEB=apps/web
+rm -rf "$WEB/dist.new" "$WEB/dist.next"
+npm run build -w @vttrpg/web -- --outDir dist.new --emptyOutDir
+mkdir -p "$WEB/dist.next/assets"
+if [ -d "$WEB/dist/assets" ]; then
+  cp -a "$WEB/dist/assets/." "$WEB/dist.next/assets/"
+  find "$WEB/dist.next/assets" -type f -mtime +30 -delete
+fi
+cp -a "$WEB/dist.new/." "$WEB/dist.next/"
+rm -rf "$WEB/dist.new"
 
 log "Aplicando migrações"
 node --env-file-if-exists="$ENV_FILE" apps/server/dist/db/migrate.js
@@ -89,12 +100,9 @@ if [ -z "$up" ]; then
 fi
 echo "API no ar."
 
-# O nginx serve uma cópia do front: os assets novos entram antes do index.html, e os antigos
-# ficam (abas abertas ainda podem pedir chunks da versão anterior).
-log "Publicando o front em $WEB_ROOT"
-mkdir -p "$WEB_ROOT/assets"
-cp -a apps/web/dist/assets/. "$WEB_ROOT/assets/"
-find apps/web/dist -maxdepth 1 -type f ! -name index.html -exec cp -a {} "$WEB_ROOT/" \;
-cp apps/web/dist/index.html "$WEB_ROOT/.index.html.new"
-mv "$WEB_ROOT/.index.html.new" "$WEB_ROOT/index.html"
+log "Publicando o front"
+rm -rf "$WEB/dist.old"
+if [ -d "$WEB/dist" ]; then mv "$WEB/dist" "$WEB/dist.old"; fi
+mv "$WEB/dist.next" "$WEB/dist"
+rm -rf "$WEB/dist.old"
 echo "Deploy concluído."

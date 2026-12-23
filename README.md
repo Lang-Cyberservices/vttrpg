@@ -141,7 +141,7 @@ Configuração no GitHub (Settings → Secrets and variables → Actions):
 | `DEPLOY_PORT`        | secret   | porta SSH, se não for 22                                                        |
 | `DEPLOY_RESTART_CMD` | variable | outro comando de restart (padrão: `sudo -n systemctl restart mesa-rpg`)         |
 
-No servidor, o script usa o Node de `/opt/node24/bin` (o mesmo do `ExecStart` do serviço `mesa-rpg`), reinicia o serviço com `sudo` sem senha, confere que a API reiniciada responde em `https://rpg.lang.dev.br/api/health` e copia o front para `/var/www/rpg.lang.dev.br`, a pasta que o nginx serve (o usuário do deploy precisa poder escrever nela). Libere só esse comando para o usuário do deploy com `sudo visudo -f /etc/sudoers.d/mesa-rpg`:
+No servidor, o script usa o Node de `/opt/node24/bin` (o mesmo do `ExecStart` do serviço `mesa-rpg`), reinicia o serviço com `sudo` sem senha, confere que a API reiniciada responde em `https://rpg.lang.dev.br/api/health` e só então troca o `apps/web/dist`, que o nginx serve direto (`root /home/lang/projetos/vttrpg/apps/web/dist;`). Libere só esse comando para o usuário do deploy com `sudo visudo -f /etc/sudoers.d/mesa-rpg`:
 
 ```
 lang ALL=(root) NOPASSWD: /usr/bin/systemctl restart mesa-rpg
