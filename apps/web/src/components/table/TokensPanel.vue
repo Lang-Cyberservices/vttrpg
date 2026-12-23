@@ -502,8 +502,14 @@ legend {
   gap: 0.5rem;
 }
 .grid-2 {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+/* Campos sem largura intrínseca: ocupam a coluna e encolhem com a barra. */
+.grid-2 input,
+.grid-2 select {
+  width: 100%;
+  min-width: 0;
 }
 input[type='color'] {
   padding: 0.1rem;
