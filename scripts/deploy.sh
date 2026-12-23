@@ -5,7 +5,9 @@
 #
 # Variáveis opcionais:
 #   ENV_FILE     arquivo com as variáveis do servidor (padrão: .env na raiz do repositório)
-#   RESTART_CMD  comando que reinicia o servidor; sem ele, tenta pm2 e depois systemd ("vttrpg")
+#   NODE_DIR     pasta com node e npm, posta no PATH (padrão: /opt/node24/bin, se existir)
+#   SERVICE      serviço systemd reiniciado com `sudo -n systemctl restart` (padrão: mesa-rpg)
+#   RESTART_CMD  substitui o restart pelo systemd
 #   HEALTH_URL   conferido depois do restart (padrão: http://127.0.0.1:$PORT/health)
 set -euo pipefail
 
@@ -13,11 +15,16 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 TARGET=${1:-origin/main}
 ENV_FILE=${ENV_FILE:-$ROOT/.env}
+NODE_DIR=${NODE_DIR:-/opt/node24/bin}
+SERVICE=${SERVICE:-mesa-rpg}
 
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
-# Shells SSH não interativos não carregam o nvm: ativa a versão do .nvmrc se houver nvm.
-if [ -s "$HOME/.nvm/nvm.sh" ]; then
+# Shells SSH não interativos não leem o perfil: põe no PATH o mesmo Node do serviço
+# (ExecStart do systemd) ou, sem ele, a versão do .nvmrc pelo nvm.
+if [ -x "$NODE_DIR/node" ]; then
+  export PATH="$NODE_DIR:$PATH"
+elif [ -s "$HOME/.nvm/nvm.sh" ]; then
   # shellcheck disable=SC1091
   . "$HOME/.nvm/nvm.sh"
   nvm use >/dev/null
@@ -42,15 +49,9 @@ node --env-file-if-exists="$ENV_FILE" apps/server/dist/db/migrate.js
 log "Reiniciando o servidor"
 if [ -n "${RESTART_CMD:-}" ]; then
   bash -c "$RESTART_CMD"
-elif command -v pm2 >/dev/null && pm2 describe vttrpg >/dev/null 2>&1; then
-  pm2 reload vttrpg --update-env
-elif systemctl --user cat vttrpg.service >/dev/null 2>&1; then
-  systemctl --user restart vttrpg
-elif systemctl cat vttrpg.service >/dev/null 2>&1; then
-  sudo -n systemctl restart vttrpg
 else
-  echo "Não sei reiniciar o servidor: defina RESTART_CMD, ou crie o processo pm2/serviço systemd 'vttrpg'." >&2
-  exit 1
+  # -n: sem senha. Exige a regra do sudoers descrita no README; sem ela, falha na hora.
+  sudo -n systemctl restart "$SERVICE"
 fi
 
 if [ -z "${HEALTH_URL:-}" ]; then

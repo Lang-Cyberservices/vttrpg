@@ -132,14 +132,20 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda lint, tip
 
 Configuração no GitHub (Settings → Secrets and variables → Actions):
 
-| Nome                 | Tipo     | Valor                                                                                                                                          |
-| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DEPLOY_HOST`        | secret   | endereço do servidor                                                                                                                           |
-| `DEPLOY_USER`        | secret   | `lang`                                                                                                                                         |
-| `DEPLOY_SSH_KEY`     | secret   | chave privada só para o deploy (a pública vai no `authorized_keys` do servidor)                                                                |
-| `DEPLOY_KNOWN_HOSTS` | secret   | saída de `ssh-keyscan -p <porta> <host>`                                                                                                       |
-| `DEPLOY_PORT`        | secret   | porta SSH, se não for 22                                                                                                                       |
-| `DEPLOY_RESTART_CMD` | variable | comando de restart; sem ele, o script tenta `pm2 reload vttrpg` e depois o serviço systemd `vttrpg` (de usuário ou, com `sudo -n`, do sistema) |
+| Nome                 | Tipo     | Valor                                                                           |
+| -------------------- | -------- | ------------------------------------------------------------------------------- |
+| `DEPLOY_HOST`        | secret   | endereço do servidor                                                            |
+| `DEPLOY_USER`        | secret   | `lang`                                                                          |
+| `DEPLOY_SSH_KEY`     | secret   | chave privada só para o deploy (a pública vai no `authorized_keys` do servidor) |
+| `DEPLOY_KNOWN_HOSTS` | secret   | saída de `ssh-keyscan -p <porta> <host>`                                        |
+| `DEPLOY_PORT`        | secret   | porta SSH, se não for 22                                                        |
+| `DEPLOY_RESTART_CMD` | variable | outro comando de restart (padrão: `sudo -n systemctl restart mesa-rpg`)         |
+
+No servidor, o script usa o Node de `/opt/node24/bin` (o mesmo do `ExecStart` do serviço `mesa-rpg`) e reinicia o serviço com `sudo` sem senha. Libere só esse comando para o usuário do deploy com `sudo visudo -f /etc/sudoers.d/mesa-rpg`:
+
+```
+lang ALL=(root) NOPASSWD: /usr/bin/systemctl restart mesa-rpg
+```
 
 ## Licença
 
