@@ -8,7 +8,8 @@
 #   NODE_DIR     pasta com node e npm, posta no PATH (padrão: /opt/node24/bin, se existir)
 #   SERVICE      serviço systemd reiniciado com `sudo -n systemctl restart` (padrão: mesa-rpg)
 #   RESTART_CMD  substitui o restart pelo systemd
-#   HEALTH_URL   conferido depois do restart (padrão: http://127.0.0.1:$PORT/health)
+#   HEALTH_URL   /health da API conferido depois do restart (padrão: https://rpg.lang.dev.br/api/health)
+#   WEB_ROOT     pasta que o nginx serve, para onde vai o build do front (padrão: /var/www/rpg.lang.dev.br)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,6 +18,8 @@ TARGET=${1:-origin/main}
 ENV_FILE=${ENV_FILE:-$ROOT/.env}
 NODE_DIR=${NODE_DIR:-/opt/node24/bin}
 SERVICE=${SERVICE:-mesa-rpg}
+WEB_ROOT=${WEB_ROOT:-/var/www/rpg.lang.dev.br}
+HEALTH_URL=${HEALTH_URL:-https://rpg.lang.dev.br/api/health}
 
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
@@ -47,6 +50,7 @@ log "Aplicando migrações"
 node --env-file-if-exists="$ENV_FILE" apps/server/dist/db/migrate.js
 
 log "Reiniciando o servidor"
+restarted_at=$(date +%s)
 if [ -n "${RESTART_CMD:-}" ]; then
   bash -c "$RESTART_CMD"
 else
@@ -54,18 +58,43 @@ else
   sudo -n systemctl restart "$SERVICE"
 fi
 
-if [ -z "${HEALTH_URL:-}" ]; then
-  port=$(sed -n 's/^PORT=//p' "$ENV_FILE" 2>/dev/null | tail -n1 | tr -d '"'"'"' ')
-  HEALTH_URL="http://127.0.0.1:${port:-3000}/health"
-fi
+# Pelo nginx, como o navegador chega. Só vale a resposta da API reiniciada agora: JSON do
+# /health com status ok e uptime menor que o tempo desde o restart (outro serviço ou o
+# processo antigo não passam).
 log "Conferindo $HEALTH_URL"
+fresh_api() {
+  curl -fsS --max-time 3 "$HEALTH_URL" 2>/dev/null | node -e '
+    let s = "";
+    process.stdin.on("data", (c) => (s += c)).on("end", () => {
+      try {
+        const h = JSON.parse(s);
+        process.exit(h.status === "ok" && h.uptimeSeconds <= Number(process.argv[1]) ? 0 : 1);
+      } catch {
+        process.exit(1);
+      }
+    });' "$(($(date +%s) - restarted_at + 2))"
+}
+up=
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 "$HEALTH_URL" >/dev/null 2>&1; then
-    echo "Servidor no ar."
-    exit 0
+  if fresh_api; then
+    up=1
+    break
   fi
   sleep 2
 done
-echo "O servidor não respondeu em $HEALTH_URL depois do restart." >&2
-curl -sS --max-time 3 "$HEALTH_URL" >&2 || true
-exit 1
+if [ -z "$up" ]; then
+  echo "A API reiniciada não respondeu em $HEALTH_URL." >&2
+  curl -sS --max-time 3 "$HEALTH_URL" >&2 || true
+  exit 1
+fi
+echo "API no ar."
+
+# O nginx serve uma cópia do front: os assets novos entram antes do index.html, e os antigos
+# ficam (abas abertas ainda podem pedir chunks da versão anterior).
+log "Publicando o front em $WEB_ROOT"
+mkdir -p "$WEB_ROOT/assets"
+cp -a apps/web/dist/assets/. "$WEB_ROOT/assets/"
+find apps/web/dist -maxdepth 1 -type f ! -name index.html -exec cp -a {} "$WEB_ROOT/" \;
+cp apps/web/dist/index.html "$WEB_ROOT/.index.html.new"
+mv "$WEB_ROOT/.index.html.new" "$WEB_ROOT/index.html"
+echo "Deploy concluído."
