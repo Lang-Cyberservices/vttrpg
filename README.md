@@ -126,6 +126,21 @@ rpg.lang.dev.br {
 
 Variáveis essenciais: `NODE_ENV=production`, `WEB_ORIGIN=https://rpg.lang.dev.br`, `DATABASE_URL`, `REDIS_URL` e `STORAGE_DRIVER` (`s3` ou `local` com `LOCAL_STORAGE_DIR`). Rode `node apps/server/dist/db/migrate.js` antes de subir `node apps/server/dist/index.js`.
 
+### Deploy automático
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda lint, tipos, testes e build em todo push e PR. Num push na `main` que passa, ele entra no servidor por SSH, avança o checkout em `/home/lang/projetos/vttrpg` (só fast-forward) e roda [`scripts/deploy.sh`](scripts/deploy.sh): `npm ci`, build, migrações (com as variáveis do `.env` do checkout) e restart, conferindo o `/health` no fim. O mesmo script roda à mão no servidor.
+
+Configuração no GitHub (Settings → Secrets and variables → Actions):
+
+| Nome                 | Tipo     | Valor                                                                                                                                          |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEPLOY_HOST`        | secret   | endereço do servidor                                                                                                                           |
+| `DEPLOY_USER`        | secret   | `lang`                                                                                                                                         |
+| `DEPLOY_SSH_KEY`     | secret   | chave privada só para o deploy (a pública vai no `authorized_keys` do servidor)                                                                |
+| `DEPLOY_KNOWN_HOSTS` | secret   | saída de `ssh-keyscan -p <porta> <host>`                                                                                                       |
+| `DEPLOY_PORT`        | secret   | porta SSH, se não for 22                                                                                                                       |
+| `DEPLOY_RESTART_CMD` | variable | comando de restart; sem ele, o script tenta `pm2 reload vttrpg` e depois o serviço systemd `vttrpg` (de usuário ou, com `sudo -n`, do sistema) |
+
 ## Licença
 
 [GNU Affero General Public License v3.0 ou posterior](LICENSE) (AGPL-3.0-or-later). Quem hospedar uma versão modificada como serviço precisa oferecer o código-fonte dela aos usuários.

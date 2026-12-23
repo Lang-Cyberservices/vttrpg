@@ -1,0 +1,75 @@
+name: CI e deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint, tipos, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: cp .env.example .env
+      - run: npm ci --no-audit --no-fund
+
+      - name: Infra dos testes de integração (MariaDB, Redis, MinIO)
+        run: |
+          docker compose up -d --wait mariadb redis minio
+          docker compose up minio-init
+
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    name: deploy em rpg.lang.dev.br
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://rpg.lang.dev.br
+    # Um deploy por vez; um push novo não cancela um deploy no meio.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_DIR: /home/lang/projetos/vttrpg
+    steps:
+      - name: Configura o SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          RESTART_CMD: ${{ vars.DEPLOY_RESTART_CMD }}
+        # Atualiza o checkout antes de chamar o script, para rodar a versão nova dele.
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o StrictHostKeyChecking=yes -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -e; cd '$DEPLOY_DIR' && git fetch --quiet origin main && git merge --ff-only '$GITHUB_SHA' \
+             && RESTART_CMD=$(printf '%q' "$RESTART_CMD") bash scripts/deploy.sh '$GITHUB_SHA'"
