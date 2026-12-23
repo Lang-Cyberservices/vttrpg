@@ -164,7 +164,7 @@ export default {
       new: 'Nova cena',
       name: 'Nome da cena',
       map: 'Imagem do mapa',
-      gridSize: 'Tamanho da célula (px)',
+      gridSize: 'Tam. célula (px)',
       gridDistance: 'Distância por célula',
       gridUnits: 'Unidade',
       gridColor: 'Cor da grade',
