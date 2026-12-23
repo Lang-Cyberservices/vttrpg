@@ -78,10 +78,11 @@ describe('sandbox QuickJS', () => {
 
   // Falha conhecida: o build do quickjs-emscripten 0.32.0 não tem malloc_usable_size, então o
   // QuickJS não soma o que já alocou e só barra uma alocação que sozinha passe do limite.
-  // it.fails avisa quando o limite voltar a funcionar; aí volta a ser um it normal.
+  // Uma lista ligada (~25 MB em objetos pequenos, nenhuma alocação grande) passa sempre, sem
+  // depender da velocidade da máquina. it.fails avisa quando o limite voltar a funcionar.
   it.fails('estourar a memória é contido', async () => {
     const mem = await Sandbox.create(
-      `vtt.on('m', () => { const a = []; for (;;) a.push('x'.repeat(1000)); });`,
+      `vtt.on('m', () => { let n = null; for (let i = 0; i < 400000; i++) n = { n, i }; });`,
       't.js',
       host(),
       meta,
