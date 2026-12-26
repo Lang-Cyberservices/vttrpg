@@ -71,6 +71,12 @@ export interface SceneDto extends SceneSummaryDto {
   gridColor: string;
   gridDistance: number;
   gridUnits: string;
+  /**
+   * Canto superior esquerdo da imagem do mapa (px da cena). A imagem ocupa
+   * daí até (width, height); serve para alinhar a grade dela à da cena.
+   */
+  mapOffsetX: number;
+  mapOffsetY: number;
   backgroundColor: string;
   fog: FogState;
   vision: SceneVision;
@@ -98,6 +104,8 @@ export const ScenePatchSchema = z
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     gridDistance: z.number().positive().max(10_000),
     gridUnits: z.string().trim().max(16),
+    mapOffsetX: z.number().finite().min(-500).max(500),
+    mapOffsetY: z.number().finite().min(-500).max(500),
     backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     sort: z.number().int().min(0).max(100_000),
     vision: SceneVisionSchema,

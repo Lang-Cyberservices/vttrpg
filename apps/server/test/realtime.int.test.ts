@@ -97,6 +97,8 @@ describe('tempo real: cenas, tokens, névoa, chat e rolagens', () => {
       name: 'Taverna',
       gridSize: 50,
       width: 2100,
+      mapOffsetX: 0,
+      mapOffsetY: 0,
       fog: { enabled: false },
     });
     expect(await activated).toEqual({ sceneId });

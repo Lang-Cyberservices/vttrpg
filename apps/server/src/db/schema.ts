@@ -185,6 +185,9 @@ export const scenes = mysqlTable(
     gridColor: varchar('grid_color', { length: 7 }).notNull().default('#000000'),
     gridDistance: double('grid_distance').notNull().default(1.5),
     gridUnits: varchar('grid_units', { length: 16 }).notNull().default('m'),
+    /** Canto superior esquerdo da imagem do mapa, para alinhar a grade dela à da cena. */
+    mapOffsetX: double('map_offset_x').notNull().default(0),
+    mapOffsetY: double('map_offset_y').notNull().default(0),
     backgroundColor: varchar('background_color', { length: 7 }).notNull().default('#1f1d24'),
     fog: json('fog')
       .$type<FogState>()

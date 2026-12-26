@@ -42,6 +42,12 @@ describe('export e import de campanha', () => {
     const map = (await gm.request('POST', `/campaigns/${campaignId}/assets`, imageForm())).body
       .asset;
     const scene = await ok(gmS, 'scene:create', { name: 'Mina', mapAssetId: map.id });
+    // Mapa alinhado à grade (deslocado e escalado).
+    await ok(gmS, 'scene:update', {
+      id: scene.id,
+      version: scene.version,
+      patch: { gridSize: 73, mapOffsetX: -12.5, mapOffsetY: 7.25, width: 1967, height: 1480 },
+    });
     const floorId = scene.floors[0].id;
     await ok(gmS, 'wall:create', {
       sceneId: scene.id,
@@ -177,6 +183,13 @@ describe('export e import de campanha', () => {
       const [scene] = joined.scenes;
       expect(scene.id).not.toBe(ids.scene);
       const state = await ok(s, 'scene:get', { sceneId: scene.id });
+      expect(state.scene).toMatchObject({
+        gridSize: 73,
+        mapOffsetX: -12.5,
+        mapOffsetY: 7.25,
+        width: 1967,
+        height: 1480,
+      });
       expect(state.walls).toHaveLength(1);
       expect(state.lights).toHaveLength(1);
       expect(state.tokens).toHaveLength(1);

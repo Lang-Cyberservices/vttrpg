@@ -19,10 +19,12 @@ import {
   type TokenDto,
   type WallDto,
 } from '@vttrpg/shared';
+import { cellOf, draftFromDrag, type AlignDraft } from './grid-align.js';
 import { VisionRenderer, type VisionState } from './VisionRenderer.js';
 import { wallMid, WallsRenderer } from './WallsRenderer.js';
 
-export type Tool = 'select' | 'ruler' | 'ping' | 'fogReveal' | 'fogHide' | 'wall' | 'light';
+export type Tool =
+  'select' | 'ruler' | 'ping' | 'fogReveal' | 'fogHide' | 'wall' | 'light' | 'gridAlign';
 type Point = { x: number; y: number };
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
 
@@ -45,6 +47,8 @@ export interface RendererCallbacks {
   onLightCreate(point: Point): void;
   onLightSelect(lightId: number | null): void;
   onLightMove(lightId: number, x: number, y: number): void;
+  /** Mestre mediu um retângulo de células com a ferramenta de alinhar a grade. */
+  onAlignRect(from: Point, to: Point): void;
 }
 
 interface TokenView {
@@ -63,12 +67,14 @@ type Gesture =
   | { kind: 'drag'; view: TokenView; grab: Point; start: Point }
   | { kind: 'ruler'; from: Point; to: Point }
   | { kind: 'fog'; from: Point; to: Point; t: FogOp['t'] }
-  | { kind: 'light'; light: LightDto; grab: Point; moved: boolean };
+  | { kind: 'light'; light: LightDto; grab: Point; moved: boolean }
+  | { kind: 'align'; from: Point; to: Point };
 
 const FOG_COLOR = 0x0b0a10;
 const MAX_FOG_TEXTURE = 2048;
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
+const ALIGN_COLOR = '#22d3ee';
 
 /** Cor "#rrggbb" ou "hsl(...)" para número/strings aceitas pelo Pixi. */
 const color = (c: string) => c;
@@ -95,6 +101,9 @@ export class MapRenderer {
   private readonly gestureLabel = new Text({ text: '', style: { fill: '#ffffff', fontSize: 16 } });
   private readonly remoteRulers = new Map<number, { gfx: Graphics; label: Text }>();
   private readonly selection = new Graphics();
+  /** Grade candidata da ferramenta de alinhar a grade. */
+  private readonly alignGfx = new Graphics();
+  private alignDraft: AlignDraft | null = null;
   private readonly vision: VisionRenderer;
   private readonly wallsView = new WallsRenderer();
 
@@ -140,7 +149,7 @@ export class MapRenderer {
       this.selection,
       this.overlay,
     );
-    this.overlay.addChild(this.gestureGfx, this.gestureLabel);
+    this.overlay.addChild(this.alignGfx, this.gestureGfx, this.gestureLabel);
     app.ticker.add(() => this.vision.update());
     this.bindInput();
   }
@@ -187,14 +196,8 @@ export class MapRenderer {
       .fill(color(scene.backgroundColor));
     this.drawGrid(scene);
 
-    if (
-      !prev ||
-      prevFloor?.mapUrl !== floor?.mapUrl ||
-      prev.width !== scene.width ||
-      prev.height !== scene.height
-    ) {
-      void this.loadMap(scene, floor?.mapUrl ?? null);
-    }
+    if (!prev || prevFloor?.mapUrl !== floor?.mapUrl) void this.loadMap(floor?.mapUrl ?? null);
+    else this.layoutMap();
     if (prevFloor?.id !== floor?.id) this.wallChain = [];
     this.renderFog(scene.fog);
     if (
@@ -210,6 +213,7 @@ export class MapRenderer {
       for (const tv of this.tokens.values()) this.rebuildToken(tv);
     }
     this.drawSelection();
+    this.drawAlign();
   }
 
   setTokens(list: TokenDto[]): void {
@@ -270,6 +274,20 @@ export class MapRenderer {
     if (this.tool === 'wall' && tool !== 'wall') this.finishWall();
     this.tool = tool;
     this.app.canvas.style.cursor = tool === 'select' ? 'default' : 'crosshair';
+    // A grade da cena some enquanto se mede a da imagem, para não confundir.
+    this.grid.visible = tool !== 'gridAlign';
+  }
+
+  /** Grade candidata sobre o mapa (null some com ela). */
+  setAlignPreview(draft: AlignDraft | null): void {
+    this.alignDraft = draft;
+    this.drawAlign();
+  }
+
+  /** Tamanho original da imagem do andar, se houver mapa carregado. */
+  get mapNaturalSize(): { width: number; height: number } | null {
+    const t = this.mapSprite?.texture;
+    return t ? { width: t.width, height: t.height } : null;
   }
 
   /** Paredes e luzes do andar na tela, e o que está selecionado. */
@@ -401,6 +419,37 @@ export class MapRenderer {
     this.grid.stroke({ width: 1, color: color(scene.gridColor), alpha: 0.35 });
   }
 
+  /** A imagem vai do deslocamento até o fim da cena (alinhamento da grade). */
+  private layoutMap(): void {
+    const scene = this.scene;
+    const sprite = this.mapSprite;
+    if (!scene || !sprite) return;
+    sprite.position.set(scene.mapOffsetX, scene.mapOffsetY);
+    sprite.width = scene.width - scene.mapOffsetX;
+    sprite.height = scene.height - scene.mapOffsetY;
+  }
+
+  private drawAlign(draft = this.alignDraft): void {
+    const g = this.alignGfx.clear();
+    const scene = this.scene;
+    if (!draft || !scene) return;
+    const { w, h } = cellOf(draft);
+    if (w < 2 || h < 2) return;
+    const k = 1 / this.world.scale.x;
+    // Cobre a área da imagem, partindo da origem medida para os dois lados.
+    const x0 = Math.min(0, scene.mapOffsetX);
+    const y0 = Math.min(0, scene.mapOffsetY);
+    const firstX = draft.x - Math.floor((draft.x - x0) / w) * w;
+    const firstY = draft.y - Math.floor((draft.y - y0) / h) * h;
+    for (let x = firstX; x <= scene.width; x += w) g.moveTo(x, y0).lineTo(x, scene.height);
+    for (let y = firstY; y <= scene.height; y += h) g.moveTo(x0, y).lineTo(scene.width, y);
+    g.stroke({ width: k, color: ALIGN_COLOR, alpha: 0.75 });
+    g.rect(draft.x, draft.y, draft.width, draft.height)
+      .fill({ color: ALIGN_COLOR, alpha: 0.08 })
+      .stroke({ width: 2.5 * k, color: ALIGN_COLOR });
+    g.circle(draft.x, draft.y, 5 * k).fill(ALIGN_COLOR);
+  }
+
   private drawWalls(): void {
     if (!this.scene) return;
     this.wallsView.set(
@@ -414,7 +463,7 @@ export class MapRenderer {
     );
   }
 
-  private async loadMap(scene: SceneDto, mapUrl: string | null): Promise<void> {
+  private async loadMap(mapUrl: string | null): Promise<void> {
     const ticket = ++this.mapLoad;
     this.mapSprite?.destroy();
     this.mapSprite = null;
@@ -423,11 +472,9 @@ export class MapRenderer {
       // URL sem extensão: força o parser de textura.
       const texture = await Assets.load<Texture>({ src: mapUrl, parser: 'texture' });
       if (ticket !== this.mapLoad || this.destroyed || !texture) return;
-      const sprite = new Sprite(texture);
-      sprite.width = scene.width;
-      sprite.height = scene.height;
-      this.mapSprite = sprite;
-      this.world.addChildAt(sprite, this.world.getChildIndex(this.background) + 1);
+      this.mapSprite = new Sprite(texture);
+      this.layoutMap();
+      this.world.addChildAt(this.mapSprite, this.world.getChildIndex(this.background) + 1);
     } catch (err) {
       console.error('falha ao carregar o mapa', err);
     }
@@ -738,6 +785,7 @@ export class MapRenderer {
     this.drawSelection();
     this.drawWalls();
     this.wallsView.drawPreview(this.wallChain, null, scale);
+    this.drawAlign();
   }
 
   private onPointerDown(e: PointerEvent): void {
@@ -826,6 +874,9 @@ export class MapRenderer {
         this.gesture = { kind: 'ruler', from, to: from };
         break;
       }
+      case 'gridAlign':
+        this.gesture = { kind: 'align', from: p, to: p };
+        break;
       case 'fogReveal':
       case 'fogHide': {
         const from = e.shiftKey ? p : this.snap(p, false);
@@ -886,6 +937,19 @@ export class MapRenderer {
         }
         break;
       }
+      case 'align': {
+        g.to = p;
+        const d = draftFromDrag(g.from, g.to, this.scene?.gridSize ?? 70);
+        this.drawAlign(d);
+        const { w, h } = cellOf(d);
+        const k = 1 / this.world.scale.x;
+        this.gestureLabel.text =
+          `${formatNumber(d.width)} × ${formatNumber(d.height)} px\n` +
+          `${d.cols} × ${d.rows} → ${formatNumber(w)} × ${formatNumber(h)} px`;
+        this.gestureLabel.scale.set(k);
+        this.gestureLabel.position.set(p.x + 12 * k, p.y + 12 * k);
+        break;
+      }
       case 'fog': {
         g.to = e.shiftKey ? p : this.snap(p, false);
         const r = fogRect(g.from, g.to, e.shiftKey ? 0 : (this.scene?.gridSize ?? 0));
@@ -936,6 +1000,14 @@ export class MapRenderer {
         if (r.w >= 1 && r.h >= 1) this.cb.onFogRect({ t: g.t, ...r });
         break;
       }
+      case 'align': {
+        this.gestureLabel.text = '';
+        this.drawAlign();
+        if (Math.abs(g.to.x - g.from.x) >= 4 && Math.abs(g.to.y - g.from.y) >= 4) {
+          this.cb.onAlignRect(g.from, g.to);
+        }
+        break;
+      }
       case 'pan':
         break;
     }
@@ -962,6 +1034,7 @@ export class MapRenderer {
     if (g?.kind === 'drag') g.view.view.position.set(g.start.x, g.start.y);
     this.gestureGfx.clear();
     this.gestureLabel.text = '';
+    this.drawAlign();
   }
 }
 

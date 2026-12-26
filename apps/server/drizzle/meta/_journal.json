@@ -78,6 +78,13 @@
       "when": 1797950844951,
       "tag": "0010_mariadb_json_bool",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1798317190265,
+      "tag": "0011_alinhar_mapa",
+      "breakpoints": true
     }
   ]
 }

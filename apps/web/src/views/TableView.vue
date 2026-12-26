@@ -18,6 +18,7 @@ import CompendiumPanel from '../components/table/CompendiumPanel.vue';
 import DiceOverlay from '../components/table/DiceOverlay.vue';
 import DiceTray from '../components/table/DiceTray.vue';
 import DocumentWindow from '../components/table/DocumentWindow.vue';
+import GridAlignPanel from '../components/table/GridAlignPanel.vue';
 import JournalPanel from '../components/table/JournalPanel.vue';
 import MacroBar from '../components/table/MacroBar.vue';
 import MacroWindow from '../components/table/MacroWindow.vue';
@@ -27,6 +28,7 @@ import ModulesPanel from '../components/table/ModulesPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
 import TokensPanel from '../components/table/TokensPanel.vue';
+import { draftFromDrag, type AlignDraft } from '../game/grid-align.js';
 import { MapRenderer, type Tool } from '../game/MapRenderer.js';
 import type { VisionState } from '../game/VisionRenderer.js';
 import { ENTRY_DRAG_TYPE, useContentStore, type EntryDrag } from '../stores/content.js';
@@ -41,6 +43,8 @@ const modules = useModulesStore();
 
 const host = ref<HTMLDivElement | null>(null);
 const tool = ref<Tool>('select');
+/** Medição em curso da ferramenta de alinhar a grade ao mapa. */
+const alignDraft = ref<AlignDraft | null>(null);
 type CoreTab =
   | 'chat'
   | 'actors'
@@ -84,6 +88,7 @@ const tools = computed(() => {
     list.push(
       { id: 'wall', icon: '🧱', label: t('game.tools.wall') },
       { id: 'light', icon: '💡', label: t('game.tools.light') },
+      { id: 'gridAlign', icon: '⊞', label: t('game.tools.gridAlign') },
     );
   }
   return list;
@@ -207,6 +212,9 @@ onMounted(async () => {
     },
     onLightMove: (id, x, y) =>
       void table.updateLight(id, { x, y }).catch((e: Error) => table.flash(e.message)),
+    onAlignRect: (from, to) => {
+      alignDraft.value = draftFromDrag(from, to, table.scene?.gridSize ?? 70);
+    },
   });
   renderer.setScene(table.scene, table.isGm, table.floor);
   renderer.setTokens(table.floorTokens);
@@ -271,7 +279,16 @@ watch(
     if (id !== null && table.isGm) tab.value = 'tokens';
   },
 );
-watch(tool, (value) => renderer?.setTool(value));
+watch(tool, (value) => {
+  renderer?.setTool(value);
+  if (value !== 'gridAlign') alignDraft.value = null;
+});
+watch(alignDraft, (draft) => renderer?.setAlignPreview(draft));
+// Outra cena ou andar: a medição não vale mais.
+watch(
+  () => [table.scene?.id, table.floor?.id],
+  () => (alignDraft.value = null),
+);
 // Anel no token de quem está na vez (RN-061).
 const activeTokenId = computed(() => {
   const c = table.combat;
@@ -288,7 +305,7 @@ watch(
 watch(
   () => table.isGm,
   (gm) => {
-    if (!gm && (tool.value === 'wall' || tool.value === 'light')) tool.value = 'select';
+    if (!gm && ['wall', 'light', 'gridAlign'].includes(tool.value)) tool.value = 'select';
   },
 );
 
@@ -303,6 +320,9 @@ function onKey(e: KeyboardEvent): void {
   else if (key === 'p') tool.value = 'ping';
   else if (key === 'w' && canDraw) tool.value = 'wall';
   else if (key === 'l' && canDraw) tool.value = 'light';
+  else if (key === 'g' && canDraw) tool.value = 'gridAlign';
+  // Com a ferramenta de alinhar, o painel cuida do teclado (setas, +/−, Enter, Esc).
+  else if (tool.value === 'gridAlign') return;
   else if (key === 'enter' && renderer?.drawingWall) renderer.finishWall();
   else if (key === 'escape') {
     if (renderer?.drawingWall) renderer.finishWall();
@@ -330,7 +350,11 @@ function deleteSelection(): void {
   }
 }
 
-function pickTool(value: 'wall' | 'light'): void {
+function mapNaturalSize() {
+  return renderer?.mapNaturalSize ?? null;
+}
+
+function pickTool(value: 'wall' | 'light' | 'gridAlign'): void {
   tool.value = value;
 }
 
@@ -450,6 +474,13 @@ function viewCenter() {
 
       <CombatTracker />
 
+      <GridAlignPanel
+        v-if="tool === 'gridAlign' && table.isGm && table.scene"
+        v-model:draft="alignDraft"
+        :natural-size="mapNaturalSize"
+        @close="tool = 'select'"
+      />
+
       <ActorSheet
         v-for="(x, i) in table.openSheets"
         :key="`${x.kind}-${x.id}`"
@@ -497,7 +528,7 @@ function viewCenter() {
       <div class="panel">
         <ChatPanel v-show="tab === 'chat'" />
         <ActorsPanel v-if="tab === 'actors'" :campaign-id="id" :view-center="viewCenter" />
-        <ScenesPanel v-if="tab === 'scenes' && table.isGm" :campaign-id="id" />
+        <ScenesPanel v-if="tab === 'scenes' && table.isGm" :campaign-id="id" @tool="pickTool" />
         <MapPanel v-if="tab === 'map' && table.isGm" @tool="pickTool" />
         <TokensPanel v-if="tab === 'tokens'" :campaign-id="id" :view-center="viewCenter" />
         <JournalPanel v-if="tab === 'journal'" />

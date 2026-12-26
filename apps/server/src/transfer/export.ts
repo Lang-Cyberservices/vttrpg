@@ -166,6 +166,8 @@ export async function collectCampaign(
         gridColor: s.gridColor,
         gridDistance: s.gridDistance,
         gridUnits: s.gridUnits,
+        mapOffsetX: s.mapOffsetX,
+        mapOffsetY: s.mapOffsetY,
         backgroundColor: s.backgroundColor,
         fog: s.fog,
         vision: s.vision,

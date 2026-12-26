@@ -92,6 +92,9 @@ export const SceneSchema = z.object({
   gridColor: Color,
   gridDistance: Num,
   gridUnits: Str(16),
+  // Pacotes antigos não têm o deslocamento do mapa.
+  mapOffsetX: Num.default(0),
+  mapOffsetY: Num.default(0),
   backgroundColor: Color,
   fog: z.object({ enabled: z.boolean(), ops: z.array(FogOpSchema).max(5000) }),
   vision: SceneVisionSchema,

@@ -7,6 +7,7 @@ import { useTableStore } from '../../stores/table.js';
 import LinkedNotes from './LinkedNotes.vue';
 
 const props = defineProps<{ campaignId: number }>();
+defineEmits<{ tool: [tool: 'gridAlign'] }>();
 const { t } = useI18n();
 const table = useTableStore();
 
@@ -450,6 +451,15 @@ function removeScene(id: number): void {
             <input v-model="form.showGrid" type="checkbox" />
             {{ t('game.scenes.showGrid') }}
           </label>
+          <button
+            type="button"
+            class="secondary"
+            :disabled="table.readOnly"
+            :title="t('game.tools.gridAlign')"
+            @click="$emit('tool', 'gridAlign')"
+          >
+            ⊞ {{ t('game.scenes.alignGrid') }}
+          </button>
           <button type="submit" :disabled="table.readOnly">{{ t('common.save') }}</button>
         </form>
       </details>
