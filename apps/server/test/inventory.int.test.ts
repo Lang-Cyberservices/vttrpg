@@ -37,8 +37,8 @@ describe('inventário e modificadores', () => {
     gm = await registerUser(server.baseUrl, 'Mestre');
     alice = await registerUser(server.baseUrl, 'Alice');
     bob = await registerUser(server.baseUrl, 'Bob');
-    campaignId = (await gm.post('/campaigns', { name: 'Itens', systemId: 'srd5' })).body.campaign
-      .id;
+    campaignId = (await gm.post('/campaigns', { theater: false, name: 'Itens', systemId: 'srd5' }))
+      .body.campaign.id;
     for (const u of [alice, bob]) {
       const code = (await gm.post(`/campaigns/${campaignId}/invites`, {})).body.invite.code;
       await u.post(`/invites/${code}/accept`);

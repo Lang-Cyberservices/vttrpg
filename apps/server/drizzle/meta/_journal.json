@@ -85,6 +85,13 @@
       "when": 1798317190265,
       "tag": "0011_alinhar_mapa",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1798397134109,
+      "tag": "0012_modo_teatro",
+      "breakpoints": true
     }
   ]
 }

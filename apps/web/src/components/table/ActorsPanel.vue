@@ -85,6 +85,15 @@ function place(a: ActorDto): Promise<void> {
   return run(() => table.placeActor(a.id, props.viewCenter()));
 }
 
+// ---------- Lugar à mesa (modo teatro) ----------
+const mySeat = computed(
+  () => table.members.find((m) => m.userId === table.me?.userId)?.seat?.actorId ?? null,
+);
+
+function sit(a: ActorDto): Promise<void> {
+  return run(() => table.setSeat(mySeat.value === a.id ? null : a.id));
+}
+
 function remove(a: ActorDto): void {
   if (confirm(t('common.confirmDelete'))) void run(() => table.deleteActor(a.id));
 }
@@ -169,6 +178,19 @@ function duplicate(): Promise<void> {
             @click="place(a)"
           >
             ⤓
+          </button>
+          <button
+            v-if="table.me?.role === 'player' && a.myLevel === 'owner'"
+            type="button"
+            class="icon"
+            :class="{ seated: mySeat === a.id }"
+            :title="mySeat === a.id ? t('game.theater.seated') : t('game.theater.sit')"
+            :aria-label="mySeat === a.id ? t('game.theater.seated') : t('game.theater.sit')"
+            :aria-pressed="mySeat === a.id"
+            :disabled="busy || table.readOnly"
+            @click="sit(a)"
+          >
+            🪑
           </button>
           <button
             v-if="table.isGm"
@@ -346,5 +368,9 @@ summary {
   cursor: pointer;
   font-weight: 600;
   margin-bottom: 0.5rem;
+}
+.seated {
+  background: var(--accent);
+  color: #fff;
 }
 </style>

@@ -27,8 +27,8 @@ describe('diário', () => {
     alice = await registerUser(server.baseUrl, 'Alice');
     bob = await registerUser(server.baseUrl, 'Bob');
     olga = await registerUser(server.baseUrl, 'Olga');
-    campaignId = (await gm.post('/campaigns', { name: 'Diário', systemId: 'srd5' })).body.campaign
-      .id;
+    campaignId = (await gm.post('/campaigns', { theater: false, name: 'Diário', systemId: 'srd5' }))
+      .body.campaign.id;
     for (const [u, role] of [
       [alice, 'player'],
       [bob, 'player'],

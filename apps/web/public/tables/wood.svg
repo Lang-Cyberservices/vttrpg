@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- Mesa de madeira (provisório, gerado por código). Troque por uma imagem 1920×1080 com o mesmo nome. -->
+  <defs>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.0025 0.09" numOctaves="4" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.10  0 0 0 0 0.05  0 0 0 0 0.02  0 0 0 -1.6 1.05"/>
+    </filter>
+    <filter id="knots" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="turbulence" baseFrequency="0.0012 0.02" numOctaves="2" seed="3" result="k"/>
+      <feColorMatrix in="k" type="matrix" values="0 0 0 0 0.20  0 0 0 0 0.10  0 0 0 0 0.04  0 0 0 2.2 -0.9"/>
+    </filter>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a4a26"/>
+      <stop offset="0.5" stop-color="#6b3f1f"/>
+      <stop offset="1" stop-color="#5a3318"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="0.5" cy="0.45" r="0.75">
+      <stop offset="0" stop-color="#ffd9a0" stop-opacity="0.18"/>
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.6"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" filter="url(#grain)"/>
+  <rect width="1920" height="1080" filter="url(#knots)"/>
+  <g stroke="#2b160a" stroke-opacity="0.75" stroke-width="3">
+    <line x1="0" y1="180" x2="1920" y2="180"/>
+    <line x1="0" y1="360" x2="1920" y2="360"/>
+    <line x1="0" y1="540" x2="1920" y2="540"/>
+    <line x1="0" y1="720" x2="1920" y2="720"/>
+    <line x1="0" y1="900" x2="1920" y2="900"/>
+  </g>
+  <g stroke="#a8774a" stroke-opacity="0.25" stroke-width="1.5">
+    <line x1="0" y1="182.5" x2="1920" y2="182.5"/>
+    <line x1="0" y1="362.5" x2="1920" y2="362.5"/>
+    <line x1="0" y1="542.5" x2="1920" y2="542.5"/>
+    <line x1="0" y1="722.5" x2="1920" y2="722.5"/>
+    <line x1="0" y1="902.5" x2="1920" y2="902.5"/>
+  </g>
+  <g stroke="#2b160a" stroke-opacity="0.6" stroke-width="2">
+    <line x1="640" y1="0" x2="640" y2="180"/><line x1="1410" y1="180" x2="1410" y2="360"/>
+    <line x1="300" y1="360" x2="300" y2="540"/><line x1="1100" y1="540" x2="1100" y2="720"/>
+    <line x1="1700" y1="720" x2="1700" y2="900"/><line x1="820" y1="900" x2="820" y2="1080"/>
+  </g>
+  <rect width="1920" height="1080" fill="url(#lamp)"/>
+</svg>

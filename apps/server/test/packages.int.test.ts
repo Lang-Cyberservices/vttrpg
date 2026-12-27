@@ -138,8 +138,9 @@ describe('pacotes', () => {
     admin = await registerUser(server.baseUrl, 'Admin');
     gm = await registerUser(server.baseUrl, 'Mestre');
     await server.ctx.db.update(users).set({ isAdmin: true }).where(eq(users.id, admin.userId));
-    campaignId = (await gm.post('/campaigns', { name: 'Pacotes', systemId: 'srd5' })).body.campaign
-      .id;
+    campaignId = (
+      await gm.post('/campaigns', { theater: false, name: 'Pacotes', systemId: 'srd5' })
+    ).body.campaign.id;
     gmS = await gm.socket();
     await ok(gmS, 'campaign:join', { campaignId });
   });
@@ -251,7 +252,11 @@ describe('pacotes', () => {
     const m = JSON.parse(files.get('system.json')!.toString());
     files.set('system.json', json({ ...m, id: 'sistema-novo', name: 'Sistema novo' }));
     expect((await admin.raw('POST', '/admin/packages', form(zipPackage(files)))).status).toBe(201);
-    const c = await gm.post('/campaigns', { name: 'Nova', systemId: 'sistema-novo' });
+    const c = await gm.post('/campaigns', {
+      theater: false,
+      name: 'Nova',
+      systemId: 'sistema-novo',
+    });
     expect(c.status).toBe(201);
     const res = await admin.del('/admin/packages/system/sistema-novo');
     expect(res.status).toBe(409);
@@ -354,7 +359,11 @@ describe('pacotes', () => {
 
     const up = await admin.raw('POST', '/admin/packages', form(zip, 'viloes-1.0.0.zip'));
     expect(up.status).toBe(201);
-    const other = await gm.post('/campaigns', { name: 'Outra mesa', systemId: 'srd5' });
+    const other = await gm.post('/campaigns', {
+      theater: false,
+      name: 'Outra mesa',
+      systemId: 'srd5',
+    });
     await ok(gmS, 'campaign:join', { campaignId: other.body.campaign.id });
     const sources = await ok<any[]>(gmS, 'compendium:list');
     expect(sources.map((s) => s.source)).toContain('pack:viloes');

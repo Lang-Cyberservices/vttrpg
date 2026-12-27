@@ -86,8 +86,9 @@ describe('sistemas plugáveis', () => {
     server = await startTestServer({ SYSTEMS_DIR: await systemsFixture() });
     gm = await registerUser(server.baseUrl, 'Mestre');
     alice = await registerUser(server.baseUrl, 'Alice');
-    simpleId = (await gm.post('/campaigns', { name: 'Simples' })).body.campaign.id;
-    srdId = (await gm.post('/campaigns', { name: 'SRD', systemId: 'srd5' })).body.campaign.id;
+    simpleId = (await gm.post('/campaigns', { theater: false, name: 'Simples' })).body.campaign.id;
+    srdId = (await gm.post('/campaigns', { theater: false, name: 'SRD', systemId: 'srd5' })).body
+      .campaign.id;
     for (const id of [simpleId, srdId]) {
       const code = (await gm.post(`/campaigns/${id}/invites`, {})).body.invite.code;
       await alice.post(`/invites/${code}/accept`);
@@ -110,7 +111,7 @@ describe('sistemas plugáveis', () => {
     expect(byId.quebrado.status).toBe('invalid');
     expect(byId.dependente.status).toBe('missing-dependency');
 
-    const bad = await gm.post('/campaigns', { name: 'X', systemId: 'futuro' });
+    const bad = await gm.post('/campaigns', { theater: false, name: 'X', systemId: 'futuro' });
     expect(bad.status).toBe(400);
   });
 

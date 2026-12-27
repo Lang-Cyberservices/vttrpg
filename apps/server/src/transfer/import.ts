@@ -346,6 +346,7 @@ export async function applyImport(
         const [r] = await tx.insert(scenes).values({
           campaignId: cid,
           name: s.name,
+          kind: s.kind,
           sort: s.sort,
           width: s.width,
           height: s.height,
@@ -357,6 +358,8 @@ export async function applyImport(
           mapOffsetX: s.mapOffsetX,
           mapOffsetY: s.mapOffsetY,
           backgroundColor: s.backgroundColor,
+          background: s.background,
+          mood: s.mood,
           fog: s.fog,
           vision: s.vision,
           movement: s.movement,

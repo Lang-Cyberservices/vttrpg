@@ -2,15 +2,20 @@ import { and, asc, desc, eq, lt } from 'drizzle-orm';
 import {
   ChatHistorySchema,
   JoinCampaignSchema,
+  SetSeatSchema,
   messageAccess,
   type ChatMessageDto,
   type JoinResultDto,
   type PresenceMemberDto,
   type Viewer,
 } from '@vttrpg/shared';
-import { chatMessages, scenes, users } from '../db/schema.js';
+import { campaignMembers, chatMessages, scenes, users } from '../db/schema.js';
+import { badRequest, forbidden, notFound } from '../http/errors.js';
+import { actorLevel, loadSheetContext } from '../services/actors.js';
+import { emitMembers } from './emit.js';
 import { listMembers } from '../http/campaign-routes.js';
 import { requireMember } from '../services/membership.js';
+import { loadSeats } from '../services/theater.js';
 import { toMessageDto, toSceneSummary } from '../services/dto.js';
 import type { Database } from '../db/client.js';
 import { handle, type Kit } from './kit.js';
@@ -24,11 +29,16 @@ export async function onlineUserIds(io: IoServer, campaignId: number): Promise<S
 }
 
 export async function presenceList(kit: Kit, campaignId: number): Promise<PresenceMemberDto[]> {
-  const [members, online] = await Promise.all([
+  const [members, online, seats] = await Promise.all([
     listMembers(kit.ctx, campaignId),
     onlineUserIds(kit.io, campaignId),
+    loadSeats(kit.ctx.db, campaignId),
   ]);
-  return members.map((m) => ({ ...m, online: online.has(m.userId) }));
+  return members.map((m) => ({
+    ...m,
+    online: online.has(m.userId),
+    seat: seats.get(m.userId) ?? null,
+  }));
 }
 
 /** Últimas mensagens já filtradas e ocultadas para o espectador (RN-055). */
@@ -138,6 +148,43 @@ export function registerCampaignHandlers(kit: Kit, socket: IoSocket): void {
         input.limit,
         input.beforeId,
       ),
+  );
+
+  // Com que personagem o jogador senta à mesa (modo teatro).
+  handle(
+    kit,
+    socket,
+    'member:seat',
+    SetSeatSchema,
+    { needsCampaign: true, write: true },
+    async ({ userId = socket.data.userId, actorId }, s) => {
+      if (userId !== s.userId && s.role !== 'gm') {
+        throw forbidden('Só o mestre escolhe o personagem de outra pessoa');
+      }
+      const [member] = await ctx.db
+        .select({ role: campaignMembers.role })
+        .from(campaignMembers)
+        .where(
+          and(eq(campaignMembers.campaignId, s.campaign.id), eq(campaignMembers.userId, userId)),
+        );
+      if (member?.role !== 'player') throw badRequest('Só jogadores sentam à mesa');
+      if (actorId !== null) {
+        const sc = await loadSheetContext(ctx, s.campaign, [actorId]);
+        if (!sc.actors.has(actorId)) throw notFound('Ator não encontrado');
+        const level = actorLevel(sc, actorId, { userId, role: 'player' });
+        if (s.role !== 'gm' && level !== 'owner') {
+          throw forbidden('Você só senta com um personagem seu');
+        }
+      }
+      await ctx.db
+        .update(campaignMembers)
+        .set({ seatActorId: actorId })
+        .where(
+          and(eq(campaignMembers.campaignId, s.campaign.id), eq(campaignMembers.userId, userId)),
+        );
+      await emitMembers(kit, s.campaign.id);
+      return { userId, actorId };
+    },
   );
 
   socket.on('disconnect', () => {

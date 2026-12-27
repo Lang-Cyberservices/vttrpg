@@ -28,6 +28,7 @@ import {
   visibleTokens,
   type SceneSnapshot,
 } from '../services/vision.js';
+import { presenceList } from './campaign-handlers.js';
 import { sceneAudience, type Kit } from './kit.js';
 import { rooms } from './types.js';
 
@@ -224,6 +225,49 @@ export async function emitActorChange(
     if (dto) kit.io.to(socketIds).emit('actor:upserted', { actor: dto });
     else if (sawBefore) kit.io.to(socketIds).emit('actor:removed', { actorId });
   }
+  if (await seatChanged(kit, actorId, before, after)) await emitMembers(kit, campaignId);
+}
+
+/** Donos do ator (quem pode sentar à mesa com ele). */
+function ownersOf(sc: SheetContext | null, actorId: number): number[] {
+  return [...(sc?.grants.get(actorId) ?? [])]
+    .filter(([, level]) => level === 'owner')
+    .map(([userId]) => userId)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * A mudança mexe nos lugares à mesa (modo teatro)? Nome, retrato ou donos de
+ * um ator que tem dono ou que alguém escolheu.
+ */
+async function seatChanged(
+  kit: Kit,
+  actorId: number,
+  before: SheetContext | null,
+  after: SheetContext | null,
+): Promise<boolean> {
+  const a = before?.actors.get(actorId);
+  const b = after?.actors.get(actorId);
+  // Apagado: sempre; criado: se já nasce com dono (jogador criou o próprio personagem).
+  if (!b) return !!a;
+  if (!a) return ownersOf(after, actorId).length > 0;
+  const key = (sc: SheetContext, row: typeof a) =>
+    JSON.stringify([row.name, row.imageAssetId, ownersOf(sc, actorId)]);
+  if (key(before!, a) === key(after!, b)) return false;
+  if (ownersOf(before, actorId).length || ownersOf(after, actorId).length) return true;
+  const [seated] = await kit.ctx.db
+    .select({ userId: campaignMembers.userId })
+    .from(campaignMembers)
+    .where(eq(campaignMembers.seatActorId, actorId))
+    .limit(1);
+  return !!seated;
+}
+
+/** Reenvia a lista de membros (presença e lugares à mesa) para a campanha. */
+export async function emitMembers(kit: Kit, campaignId: number): Promise<void> {
+  kit.io
+    .to(rooms.campaign(campaignId))
+    .emit('member:updated', { members: await presenceList(kit, campaignId) });
 }
 
 /** Reenvia os tokens não vinculados de um ator (a ficha efetiva deles mudou). */

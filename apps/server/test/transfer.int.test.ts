@@ -32,8 +32,8 @@ describe('export e import de campanha', () => {
     server = await startTestServer();
     gm = await registerUser(server.baseUrl, 'Mestre');
     alice = await registerUser(server.baseUrl, 'Alice');
-    campaignId = (await gm.post('/campaigns', { name: 'A Mina', systemId: 'srd5' })).body.campaign
-      .id;
+    campaignId = (await gm.post('/campaigns', { theater: false, name: 'A Mina', systemId: 'srd5' }))
+      .body.campaign.id;
     const code = (await gm.post(`/campaigns/${campaignId}/invites`, {})).body.invite.code;
     await alice.post(`/invites/${code}/accept`);
     [gmS, aliceS] = await Promise.all([gm.socket(), alice.socket()]);

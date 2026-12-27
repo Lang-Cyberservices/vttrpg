@@ -22,6 +22,7 @@ export const toSceneSummary = (s: SceneRow): SceneSummaryDto => ({
   id: s.id,
   name: s.name,
   sort: s.sort,
+  kind: s.kind,
 });
 
 export const toFloorDto = (f: FloorRow): FloorDto => ({
@@ -49,6 +50,9 @@ export const toSceneDto = (s: SceneRow, floors: FloorRow[]): SceneDto => ({
   mapOffsetX: s.mapOffsetX,
   mapOffsetY: s.mapOffsetY,
   backgroundColor: s.backgroundColor,
+  background: s.background,
+  mood: s.mood,
+  spotlight: s.spotlight ? { ...s.spotlight, imageUrl: assetUrl(s.spotlight.imageAssetId) } : null,
   fog: s.fog,
   vision: s.vision,
   movement: s.movement,

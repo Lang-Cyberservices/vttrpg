@@ -20,6 +20,7 @@ import {
   type WallDto,
 } from '@vttrpg/shared';
 import { cellOf, draftFromDrag, type AlignDraft } from './grid-align.js';
+import { backdropUrl } from './theater.js';
 import { VisionRenderer, type VisionState } from './VisionRenderer.js';
 import { wallMid, WallsRenderer } from './WallsRenderer.js';
 
@@ -125,6 +126,8 @@ export class MapRenderer {
   private tool: Tool = 'select';
   private gesture: Gesture | null = null;
   private mapLoad = 0;
+  /** Imagem de fundo carregada (mapa do andar ou fundo de mesa). */
+  private mapUrl: string | null = null;
   private lastRulerSent = 0;
   private destroyed = false;
 
@@ -196,7 +199,8 @@ export class MapRenderer {
       .fill(color(scene.backgroundColor));
     this.drawGrid(scene);
 
-    if (!prev || prevFloor?.mapUrl !== floor?.mapUrl) void this.loadMap(floor?.mapUrl ?? null);
+    const mapUrl = backdropUrl(scene, floor);
+    if (!prev || mapUrl !== this.mapUrl) void this.loadMap(mapUrl);
     else this.layoutMap();
     if (prevFloor?.id !== floor?.id) this.wallChain = [];
     this.renderFog(scene.fog);
@@ -208,8 +212,8 @@ export class MapRenderer {
     ) {
       this.centerView();
     }
-    // Tamanho dos tokens depende da grade.
-    if (prev && prev.gridSize !== scene.gridSize) {
+    // Tamanho dos tokens depende da grade; na mesa eles viram cartões.
+    if (prev && (prev.gridSize !== scene.gridSize || prev.kind !== scene.kind)) {
       for (const tv of this.tokens.values()) this.rebuildToken(tv);
     }
     this.drawSelection();
@@ -357,7 +361,12 @@ export class MapRenderer {
     if (!scene) return;
     const w = this.host.clientWidth || 800;
     const h = this.host.clientHeight || 600;
-    const scale = clamp(Math.min(w / scene.width, h / scene.height) * 0.95, MIN_ZOOM, MAX_ZOOM);
+    // A mesa enche a tela (como sentar diante dela); o mapa cabe inteiro.
+    const fit =
+      scene.kind === 'theater'
+        ? Math.max(w / scene.width, h / scene.height)
+        : Math.min(w / scene.width, h / scene.height) * 0.95;
+    const scale = clamp(fit, MIN_ZOOM, MAX_ZOOM);
     this.world.scale.set(scale);
     this.world.position.set((w - scene.width * scale) / 2, (h - scene.height * scale) / 2);
   }
@@ -465,12 +474,15 @@ export class MapRenderer {
 
   private async loadMap(mapUrl: string | null): Promise<void> {
     const ticket = ++this.mapLoad;
+    this.mapUrl = mapUrl;
     this.mapSprite?.destroy();
     this.mapSprite = null;
     if (!mapUrl) return;
     try {
-      // URL sem extensão: força o parser de textura.
-      const texture = await Assets.load<Texture>({ src: mapUrl, parser: 'texture' });
+      // Fundos de mesa são SVG; mapas enviados vêm sem extensão (força o parser de textura).
+      const texture = await Assets.load<Texture>(
+        mapUrl.endsWith('.svg') ? mapUrl : { src: mapUrl, parser: 'texture' },
+      );
       if (ticket !== this.mapLoad || this.destroyed || !texture) return;
       this.mapSprite = new Sprite(texture);
       this.layoutMap();
@@ -521,6 +533,152 @@ export class MapRenderer {
     tv.view.removeChildren().forEach((c) => c.destroy({ children: true }));
     tv.key = this.tokenKey(dto);
 
+    if (dto.kind === 'handout') this.drawHandout(tv, w, h);
+    else if (this.scene?.kind === 'theater') this.drawCard(tv, w, h, grid);
+    else this.drawPiece(tv, w, h, grid);
+
+    this.applyAlpha(tv);
+    this.applyInfoVisibility(tv);
+    tv.view.position.set(dto.x, dto.y);
+    const parent = this.layers[dto.layer];
+    if (tv.view.parent !== parent) parent.addChild(tv.view);
+  }
+
+  /** Carrega a imagem do token e chama `use` se ele ainda for o mesmo. */
+  private withImage(tv: TokenView, url: string, use: (texture: Texture) => void): void {
+    const key = tv.key;
+    void Assets.load<Texture>({ src: url, parser: 'texture' }).then((texture) => {
+      if (!texture || this.destroyed || tv.key !== key || tv.view.destroyed) return;
+      use(texture);
+    });
+  }
+
+  /** Sprite que cobre w×h sem distorcer (corta o excesso), recortado em cantos arredondados. */
+  private coverSprite(texture: Texture, w: number, h: number, radius: number): Container {
+    const box = new Container();
+    const sprite = new Sprite(texture);
+    const k = Math.max(w / texture.width, h / texture.height);
+    sprite.scale.set(k);
+    sprite.position.set((w - texture.width * k) / 2, (h - texture.height * k) / 2);
+    const mask = new Graphics().roundRect(0, 0, w, h, radius).fill('#ffffff');
+    box.addChild(sprite, mask);
+    box.mask = mask;
+    return box;
+  }
+
+  /**
+   * Handout: uma imagem solta na mesa, com borda de papel e sombra. A imagem
+   * cabe inteira no retângulo do token.
+   */
+  private drawHandout(tv: TokenView, w: number, h: number): void {
+    const { dto } = tv;
+    const pad = Math.max(4, Math.min(w, h) * 0.04);
+    const shadow = new Graphics().rect(6, 8, w, h).fill({ color: '#000000', alpha: 0.35 });
+    const paper = new Graphics().rect(0, 0, w, h).fill('#f3ead7').stroke({
+      width: 1,
+      color: '#000000',
+      alpha: 0.25,
+    });
+    tv.view.addChild(shadow, paper);
+    if (dto.imageUrl) {
+      this.withImage(tv, dto.imageUrl, (texture) => {
+        const iw = w - pad * 2;
+        const ih = h - pad * 2;
+        const k = Math.min(iw / texture.width, ih / texture.height);
+        const sprite = new Sprite(texture);
+        sprite.scale.set(k);
+        sprite.position.set(
+          pad + (iw - texture.width * k) / 2,
+          pad + (ih - texture.height * k) / 2,
+        );
+        tv.view.addChildAt(sprite, 2);
+      });
+    }
+    tv.bars = null;
+    tv.effects = null;
+    tv.label = null;
+    if (dto.name) {
+      const label = new Text({
+        text: dto.name,
+        style: {
+          fill: '#ffffff',
+          fontSize: 14,
+          fontStyle: 'italic',
+          stroke: { color: '#000000', width: 3 },
+        },
+      });
+      label.anchor.set(0.5, 0);
+      label.position.set(w / 2, h + 6);
+      tv.label = label;
+      tv.view.addChild(label);
+    }
+  }
+
+  /** Na mesa (modo teatro), o token é um cartão: retrato emoldurado com o nome embaixo. */
+  private drawCard(tv: TokenView, w: number, h: number, grid: number): void {
+    const { dto } = tv;
+    const r = Math.min(w, h) * 0.08;
+    const frame = Math.max(3, Math.min(w, h) * 0.035);
+    const shadow = new Graphics().roundRect(5, 7, w, h, r).fill({ color: '#000000', alpha: 0.4 });
+    const body = new Graphics().roundRect(0, 0, w, h, r).fill(color(dto.color));
+    tv.view.addChild(shadow, body);
+    if (dto.imageUrl) {
+      this.withImage(tv, dto.imageUrl, (texture) => {
+        tv.view.addChildAt(this.coverSprite(texture, w, h, r), 2);
+      });
+    } else {
+      const initials = new Text({
+        text: initialsOf(dto.name),
+        style: { fill: '#ffffff', fontSize: Math.min(w, h) * 0.32, fontWeight: '700' },
+      });
+      initials.anchor.set(0.5);
+      initials.position.set(w / 2, h * 0.42);
+      tv.view.addChild(initials);
+    }
+    const border = new Graphics()
+      .roundRect(0, 0, w, h, r)
+      .stroke({ width: frame, color: '#d9b26a', alpha: 0.95 })
+      .roundRect(frame, frame, w - frame * 2, h - frame * 2, Math.max(0, r - frame))
+      .stroke({ width: 1, color: '#3b2410', alpha: 0.6 });
+    if (dto.id === this.activeTokenId) {
+      border.roundRect(-5, -5, w + 10, h + 10, r + 4).stroke({ width: 4, color: '#facc15' });
+    }
+    tv.view.addChild(border);
+
+    tv.label = null;
+    const plateH = dto.name ? Math.max(18, h * 0.2) : 0;
+    if (dto.name) {
+      const plate = new Container();
+      plate.addChild(
+        new Graphics()
+          .roundRect(frame, h - plateH - frame, w - frame * 2, plateH, Math.max(0, r - frame))
+          .fill({ color: '#1a120b', alpha: 0.78 }),
+      );
+      const label = new Text({
+        text: dto.name,
+        style: {
+          fill: '#f5e6c8',
+          fontSize: Math.max(11, Math.min(plateH * 0.6, grid * 0.16)),
+          fontWeight: '600',
+        },
+      });
+      label.anchor.set(0.5);
+      label.position.set(w / 2, h - frame - plateH / 2);
+      // Nome comprido: encolhe para caber no cartão.
+      const room = w - frame * 4;
+      if (label.width > room) label.scale.set(room / label.width);
+      plate.addChild(label);
+      tv.label = plate;
+      tv.view.addChild(plate);
+    }
+    // Barras logo acima da plaqueta do nome.
+    this.addBars(tv, w, h - frame - plateH - 2, grid);
+    this.addEffects(tv, w, grid);
+  }
+
+  /** Peça redonda do mapa tático. */
+  private drawPiece(tv: TokenView, w: number, h: number, grid: number): void {
+    const { dto } = tv;
     const body = new Graphics().ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2).fill(color(dto.color));
     body
       .ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2)
@@ -528,11 +686,7 @@ export class MapRenderer {
     tv.view.addChild(body);
 
     if (dto.imageUrl) {
-      const url = dto.imageUrl;
-      void Assets.load<Texture>({ src: url, parser: 'texture' }).then((texture) => {
-        if (!texture || this.destroyed || tv.key !== this.tokenKey(dto) || tv.view.destroyed) {
-          return;
-        }
+      this.withImage(tv, dto.imageUrl, (texture) => {
         const sprite = new Sprite(texture);
         sprite.width = w;
         sprite.height = h;
@@ -568,7 +722,20 @@ export class MapRenderer {
     else label.destroy();
 
     // Barras ligadas a recursos da ficha (RN-072/RN-075), na base do token.
-    const bars = this.tokenBars(dto);
+    this.addBars(tv, w, h, grid);
+    this.addEffects(tv, w, grid);
+
+    if (dto.id === this.activeTokenId) {
+      const ring = new Graphics()
+        .ellipse(w / 2, h / 2, w / 2 + 5, h / 2 + 5)
+        .stroke({ width: 4, color: '#facc15', alpha: 0.95 });
+      tv.view.addChildAt(ring, 0);
+    }
+  }
+
+  /** Barras empilhadas de baixo para cima, terminando em `bottom`. */
+  private addBars(tv: TokenView, w: number, bottom: number, grid: number): void {
+    const bars = this.tokenBars(tv.dto);
     const barH = Math.max(4, grid * 0.08);
     const barBox = new Container();
     tv.bars = barBox;
@@ -576,7 +743,7 @@ export class MapRenderer {
     bars.forEach((bar, i) => {
       if (!bar) return;
       const ratio = bar.max > 0 ? clamp(bar.value / bar.max, 0, 1) : 0;
-      const y = h - (i + 1) * (barH + 2);
+      const y = bottom - (i + 1) * (barH + 2);
       const g = new Graphics()
         .roundRect(4, y, w - 8, barH, barH / 2)
         .fill({ color: '#000000', alpha: 0.6 });
@@ -585,35 +752,24 @@ export class MapRenderer {
       }
       barBox.addChild(g);
     });
+  }
 
-    // Condições no alto do token.
+  /** Condições no alto do token. */
+  private addEffects(tv: TokenView, w: number, grid: number): void {
+    const { dto } = tv;
     tv.effects = null;
-    if (dto.effects.length > 0) {
-      const icons = new Text({
-        text: dto.effects
-          .slice(0, 6)
-          .map((e) => e.icon)
-          .join(''),
-        style: { fontSize: Math.max(12, grid * 0.24) },
-      });
-      icons.anchor.set(0.5, 1);
-      icons.position.set(w / 2, 2);
-      tv.effects = icons;
-      tv.view.addChild(icons);
-    }
-
-    if (dto.id === this.activeTokenId) {
-      const ring = new Graphics()
-        .ellipse(w / 2, h / 2, w / 2 + 5, h / 2 + 5)
-        .stroke({ width: 4, color: '#facc15', alpha: 0.95 });
-      tv.view.addChildAt(ring, 0);
-    }
-
-    this.applyAlpha(tv);
-    this.applyInfoVisibility(tv);
-    tv.view.position.set(dto.x, dto.y);
-    const parent = this.layers[dto.layer];
-    if (tv.view.parent !== parent) parent.addChild(tv.view);
+    if (dto.effects.length === 0) return;
+    const icons = new Text({
+      text: dto.effects
+        .slice(0, 6)
+        .map((e) => e.icon)
+        .join(''),
+      style: { fontSize: Math.max(12, grid * 0.24) },
+    });
+    icons.anchor.set(0.5, 1);
+    icons.position.set(w / 2, 2);
+    tv.effects = icons;
+    tv.view.addChild(icons);
   }
 
   private applyAlpha(tv: TokenView): void {
@@ -647,6 +803,8 @@ export class MapRenderer {
   private tokenKey(t: TokenDto): string {
     const bars = this.tokenBars(t).map((b) => (b ? `${b.value}/${b.max}` : '-'));
     return [
+      t.kind,
+      this.scene?.kind,
       t.name,
       t.color,
       t.imageUrl,

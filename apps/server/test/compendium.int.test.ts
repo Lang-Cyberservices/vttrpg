@@ -24,8 +24,9 @@ describe('compêndios', () => {
     server = await startTestServer();
     gm = await registerUser(server.baseUrl, 'Mestre');
     alice = await registerUser(server.baseUrl, 'Alice');
-    campaignId = (await gm.post('/campaigns', { name: 'Compêndios', systemId: 'srd5' })).body
-      .campaign.id;
+    campaignId = (
+      await gm.post('/campaigns', { theater: false, name: 'Compêndios', systemId: 'srd5' })
+    ).body.campaign.id;
     const code = (await gm.post(`/campaigns/${campaignId}/invites`, {})).body.invite.code;
     await alice.post(`/invites/${code}/accept`);
     [gmS, aliceS] = await Promise.all([gm.socket(), alice.socket()]);
@@ -192,8 +193,8 @@ describe('compêndios', () => {
     });
     expect((await ack(aliceS, 'compendium:entries', { source })).ok).toBe(false);
 
-    const other = (await gm.post('/campaigns', { name: 'Outra', systemId: 'srd5' })).body.campaign
-      .id;
+    const other = (await gm.post('/campaigns', { theater: false, name: 'Outra', systemId: 'srd5' }))
+      .body.campaign.id;
     const s2 = await gm.socket();
     try {
       await ok(s2, 'campaign:join', { campaignId: other });

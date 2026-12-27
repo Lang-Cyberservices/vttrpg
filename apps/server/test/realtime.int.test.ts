@@ -34,7 +34,7 @@ describe('tempo real: cenas, tokens, névoa, chat e rolagens', () => {
     bob = await registerUser(server.baseUrl, 'Bob');
     watcher = await registerUser(server.baseUrl, 'Obs');
 
-    campaignId = (await gm.post('/campaigns', { name: 'Mesa' })).body.campaign.id;
+    campaignId = (await gm.post('/campaigns', { theater: false, name: 'Mesa' })).body.campaign.id;
     const playerInvite = (await gm.post(`/campaigns/${campaignId}/invites`, {})).body.invite.code;
     const obsInvite = (await gm.post(`/campaigns/${campaignId}/invites`, { role: 'observer' })).body
       .invite.code;

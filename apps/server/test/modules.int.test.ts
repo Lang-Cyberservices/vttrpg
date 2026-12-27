@@ -115,8 +115,9 @@ describe('módulos', () => {
     server = await startTestServer({ MODULES_DIR: dir });
     gm = await registerUser(server.baseUrl, 'Mestre');
     alice = await registerUser(server.baseUrl, 'Alice');
-    campaignId = (await gm.post('/campaigns', { name: 'Módulos', systemId: 'srd5' })).body.campaign
-      .id;
+    campaignId = (
+      await gm.post('/campaigns', { theater: false, name: 'Módulos', systemId: 'srd5' })
+    ).body.campaign.id;
     const code = (await gm.post(`/campaigns/${campaignId}/invites`, {})).body.invite.code;
     await alice.post(`/invites/${code}/accept`);
     [gmS, aliceS] = await Promise.all([gm.socket(), alice.socket()]);

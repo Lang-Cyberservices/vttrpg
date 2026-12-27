@@ -3,6 +3,7 @@ export * from './health.js';
 export * from './api.js';
 export * from './realtime.js';
 export * from './geometry.js';
+export * from './theater.js';
 export * from './sight.js';
 export * from './visibility.js';
 export * from './colors.js';

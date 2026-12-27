@@ -340,6 +340,7 @@ export function toTokenDto(row: TokenRow, sc: SheetContext, viewer: Viewer): Tok
     id: row.id,
     sceneId: row.sceneId,
     floorId: row.floorId,
+    kind: row.kind,
     name: showName ? row.name : '',
     imageAssetId: row.imageAssetId,
     imageUrl: row.imageAssetId ? assetUrl(row.imageAssetId) : null,

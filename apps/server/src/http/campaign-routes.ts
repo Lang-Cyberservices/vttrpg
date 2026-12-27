@@ -13,6 +13,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { campaignMembers, campaigns, users } from '../db/schema.js';
 import { requireGm, requireMember, type CampaignRow } from '../services/membership.js';
+import { createTheaterScene } from '../services/theater.js';
 import { badRequest, conflict, parse } from './errors.js';
 import { requireUser } from './auth-hook.js';
 
@@ -83,6 +84,14 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: AppContext): v
         systemVersion: manifest.version,
       });
       await tx.insert(campaignMembers).values({ campaignId: res.insertId, userId, role: 'gm' });
+      // A mesa (modo teatro) é a tela inicial: o grupo senta e joga sem preparar nada.
+      if (input.theater) {
+        const sceneId = await createTheaterScene(tx, res.insertId, 'Mesa');
+        await tx
+          .update(campaigns)
+          .set({ activeSceneId: sceneId })
+          .where(eq(campaigns.id, res.insertId));
+      }
       return res.insertId;
     });
     const campaign = (await ctx.db.query.campaigns.findFirst({ where: eq(campaigns.id, id) }))!;

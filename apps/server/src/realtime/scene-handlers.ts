@@ -22,6 +22,7 @@ import {
 } from '../services/dto.js';
 import { toTokenDto } from '../services/actors.js';
 import type { CampaignRow } from '../services/membership.js';
+import { assertNoDarkness, theaterSceneValues } from '../services/theater.js';
 import { loadFloors, loadSceneSnapshot, visibleTokens } from '../services/vision.js';
 import { emitSceneVisibility } from './emit.js';
 import { combatFor } from './combat-handlers.js';
@@ -111,17 +112,23 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
       .select({ maxSort: sql<number>`COALESCE(MAX(${scenes.sort}), -1)` })
       .from(scenes)
       .where(eq(scenes.campaignId, s.campaign.id))) as [{ maxSort: number }];
-    const [res] = await ctx.db.insert(scenes).values({
-      campaignId: s.campaign.id,
-      name: input.name,
-      sort: Number(maxSort) + 1,
-      width: input.width ?? asset?.width ?? 2100,
-      height: input.height ?? asset?.height ?? 1400,
-      gridSize: input.gridSize,
-    });
+    const sort = Number(maxSort) + 1;
+    const [res] = await ctx.db.insert(scenes).values(
+      input.kind === 'theater'
+        ? // A mesa tem tamanho fixo: a imagem enviada vira o fundo, esticada.
+          theaterSceneValues(s.campaign.id, input.name, sort)
+        : {
+            campaignId: s.campaign.id,
+            name: input.name,
+            sort,
+            width: input.width ?? asset?.width ?? 2100,
+            height: input.height ?? asset?.height ?? 1400,
+            gridSize: input.gridSize,
+          },
+    );
     await ctx.db.insert(sceneFloors).values({
       sceneId: res.insertId,
-      name: 'Térreo',
+      name: input.kind === 'theater' ? input.name : 'Térreo',
       sort: 0,
       mapAssetId: asset?.id ?? null,
     });
@@ -134,6 +141,10 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
 
   handle(kit, socket, 'scene:update', UpdateSceneSchema, gmWrite, async (input, s) => {
     const before = await loadScene(kit, s.campaign.id, input.id);
+    assertNoDarkness(before, input.patch.vision?.enabled === true);
+    if (input.patch.spotlight) {
+      await assertCampaignAsset(kit, s.campaign.id, input.patch.spotlight.imageAssetId);
+    }
     const [res] = await ctx.db
       .update(scenes)
       .set({ ...input.patch, version: sql`${scenes.version} + 1` })
@@ -241,6 +252,7 @@ export function registerSceneHandlers(kit: Kit, socket: IoSocket): void {
     gmWrite,
     async ({ sceneId, enabled, reset }, s) => {
       const row = await loadScene(kit, s.campaign.id, sceneId);
+      assertNoDarkness(row, enabled === true);
       const fog: FogState = {
         enabled: enabled ?? row.fog.enabled,
         ops:

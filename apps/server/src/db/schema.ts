@@ -13,6 +13,7 @@ import {
   primaryKey,
   text,
   varchar,
+  type AnyMySqlColumn,
 } from 'drizzle-orm/mysql-core';
 import { json } from './json.js';
 import {
@@ -20,8 +21,13 @@ import {
   DOOR_STATES,
   MESSAGE_VISIBILITIES,
   OWNERSHIP_LEVELS,
+  SCENE_KINDS,
+  SCENE_MOODS,
   SCENE_MOVEMENT,
+  TABLE_BACKGROUNDS,
   TOKEN_DISPLAYS,
+  TOKEN_KINDS,
+  type SpotlightInput,
   TOKEN_LAYERS,
   WALL_DOORS,
   type ChangeDto,
@@ -117,6 +123,10 @@ export const campaignMembers = mysqlTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: mysqlEnum('role', CAMPAIGN_ROLES).notNull().default('player'),
+    /** Personagem com que o jogador senta à mesa (modo teatro); null = o primeiro que possui. */
+    seatActorId: fk('seat_actor_id').references((): AnyMySqlColumn => actors.id, {
+      onDelete: 'set null',
+    }),
     joinedAt: createdAt('joined_at'),
   },
   (t) => [
@@ -177,6 +187,7 @@ export const scenes = mysqlTable(
       .notNull()
       .references(() => campaigns.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 120 }).notNull(),
+    kind: mysqlEnum('kind', SCENE_KINDS).notNull().default('map'),
     sort: int('sort', { unsigned: true }).notNull().default(0),
     width: int('width', { unsigned: true }).notNull().default(2100),
     height: int('height', { unsigned: true }).notNull().default(1400),
@@ -189,6 +200,11 @@ export const scenes = mysqlTable(
     mapOffsetX: double('map_offset_x').notNull().default(0),
     mapOffsetY: double('map_offset_y').notNull().default(0),
     backgroundColor: varchar('background_color', { length: 7 }).notNull().default('#1f1d24'),
+    /** Fundo de mesa pronto (modo teatro). */
+    background: mysqlEnum('background', TABLE_BACKGROUNDS),
+    mood: mysqlEnum('mood', SCENE_MOODS).notNull().default('none'),
+    /** "Mostrar a todos": imagem em destaque para quem está na cena. */
+    spotlight: json('spotlight').$type<SpotlightInput>(),
     fog: json('fog')
       .$type<FogState>()
       .notNull()
@@ -374,6 +390,7 @@ export const tokens = mysqlTable(
     floorId: fk('floor_id')
       .notNull()
       .references(() => sceneFloors.id, { onDelete: 'cascade' }),
+    kind: mysqlEnum('kind', TOKEN_KINDS).notNull().default('token'),
     name: varchar('name', { length: 100 }).notNull(),
     imageAssetId: fk('image_asset_id').references(() => assets.id, { onDelete: 'set null' }),
     x: double('x').notNull().default(0),

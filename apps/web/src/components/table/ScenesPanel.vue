@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { AMBIENTS, MAX_FLOORS, type FloorDto, type SceneVision } from '@vttrpg/shared';
+import {
+  AMBIENTS,
+  MAX_FLOORS,
+  SCENE_MOODS,
+  TABLE_BACKGROUNDS,
+  type FloorDto,
+  type SceneKind,
+  type SceneMood,
+  type SceneVision,
+  type TableBackground,
+} from '@vttrpg/shared';
 import { uploadAsset } from '../../api/assets.js';
+import { TABLE_BACKGROUND_URLS } from '../../game/theater.js';
 import { useTableStore } from '../../stores/table.js';
 import LinkedNotes from './LinkedNotes.vue';
 
@@ -15,9 +26,11 @@ const error = ref('');
 const busy = ref(false);
 
 // ---------- Nova cena ----------
+const newKind = ref<SceneKind>('map');
 const newName = ref('');
 const newGrid = ref(70);
 const newFile = ref<File | null>(null);
+const newBackground = ref<TableBackground>('wood');
 
 async function createScene(): Promise<void> {
   error.value = '';
@@ -33,7 +46,16 @@ async function createScene(): Promise<void> {
         size = { width: clampSize(asset.width), height: clampSize(asset.height) };
       }
     }
-    await table.createScene({ name: newName.value, mapAssetId, gridSize: newGrid.value, ...size });
+    const kind = newKind.value;
+    await table.createScene(
+      kind === 'theater'
+        ? { kind, name: newName.value, mapAssetId }
+        : { kind, name: newName.value, mapAssetId, gridSize: newGrid.value, ...size },
+    );
+    // A mesa nasce com madeira; outro fundo escolhido vale já.
+    if (kind === 'theater' && !mapAssetId && newBackground.value !== 'wood') {
+      await table.updateScene({ background: newBackground.value });
+    }
     newName.value = '';
     newFile.value = null;
   } catch (err) {
@@ -88,6 +110,8 @@ async function run(fn: () => Promise<unknown>): Promise<void> {
 
 function saveScene(): Promise<void> {
   const f = form.value;
+  // A mesa só tem nome: tamanho e grade são fixos.
+  if (table.isTheater) return run(() => table.updateScene({ name: f.name }));
   return run(() =>
     table.updateScene({
       name: f.name,
@@ -164,6 +188,34 @@ async function replaceMap(f: FloorDto, e: Event): Promise<void> {
   busy.value = false;
 }
 
+// ---------- Mesa (modo teatro) ----------
+/** Fundo pronto; tira a imagem própria do andar, que teria precedência. */
+function pickBackground(bg: TableBackground): Promise<void> {
+  const floor = table.scene?.floors[0];
+  return run(async () => {
+    if (floor?.mapAssetId) await table.updateFloor(floor.id, { mapAssetId: null });
+    await table.updateScene({ background: bg });
+  });
+}
+
+async function customBackground(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const floor = table.scene?.floors[0];
+  if (!file || !floor) return;
+  busy.value = true;
+  await run(async () => {
+    const asset = await uploadAsset(props.campaignId, file);
+    await table.updateFloor(floor.id, { mapAssetId: asset.id });
+  });
+  input.value = '';
+  busy.value = false;
+}
+
+function setMood(mood: SceneMood): Promise<void> {
+  return run(() => table.updateScene({ mood }));
+}
+
 function removeScene(id: number): void {
   if (confirm(t('common.confirmDelete'))) void run(() => table.deleteScene(id));
 }
@@ -181,6 +233,9 @@ function removeScene(id: number): void {
         :class="{ current: s.id === table.scene?.id }"
       >
         <span class="grow">
+          <span :title="t(`game.theater.kinds.${s.kind}`)" aria-hidden="true">{{
+            s.kind === 'theater' ? '🎭' : '🗺️'
+          }}</span>
           {{ s.name }}
           <span v-if="s.id === table.campaign?.activeSceneId" class="tag">{{
             t('game.scenes.active')
@@ -218,19 +273,38 @@ function removeScene(id: number): void {
     <details :open="table.scenes.length === 0">
       <summary>{{ t('game.scenes.new') }}</summary>
       <form class="stack" @submit.prevent="createScene">
+        <fieldset class="kinds">
+          <legend>{{ t('game.theater.kind') }}</legend>
+          <label v-for="k in ['theater', 'map'] as const" :key="k" class="check">
+            <input v-model="newKind" type="radio" name="scene-kind" :value="k" />
+            <span>
+              {{ k === 'theater' ? '🎭' : '🗺️' }} {{ t(`game.theater.kinds.${k}`) }}
+              <span class="muted small">— {{ t(`game.theater.kindHints.${k}`) }}</span>
+            </span>
+          </label>
+        </fieldset>
         <label>
           {{ t('game.scenes.name') }}
           <input v-model="newName" maxlength="120" required />
         </label>
+        <label v-if="newKind === 'theater'">
+          {{ t('game.theater.background') }}
+          <select v-model="newBackground" :disabled="!!newFile">
+            <option v-for="bg in TABLE_BACKGROUNDS" :key="bg" :value="bg">
+              {{ t(`game.theater.backgrounds.${bg}`) }}
+            </option>
+          </select>
+        </label>
         <label>
-          {{ t('game.scenes.map') }} <span class="muted">({{ t('common.optional') }})</span>
+          {{ newKind === 'theater' ? t('game.theater.ownImage') : t('game.scenes.map') }}
+          <span class="muted">({{ t('common.optional') }})</span>
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
             @change="newFile = ($event.target as HTMLInputElement).files?.[0] ?? null"
           />
         </label>
-        <label>
+        <label v-if="newKind === 'map'">
           {{ t('game.scenes.gridSize') }}
           <input v-model.number="newGrid" type="number" min="10" max="500" />
         </label>
@@ -241,7 +315,86 @@ function removeScene(id: number): void {
     </details>
 
     <template v-if="table.scene">
+      <details v-if="table.isTheater" open>
+        <summary>🎭 {{ t('game.theater.title') }}</summary>
+        <div class="stack">
+          <p class="muted small">{{ t('game.theater.hint') }}</p>
+          <div class="backgrounds" role="radiogroup" :aria-label="t('game.theater.background')">
+            <button
+              v-for="bg in TABLE_BACKGROUNDS"
+              :key="bg"
+              type="button"
+              role="radio"
+              class="bg"
+              :class="{
+                current: !table.scene.floors[0]?.mapAssetId && table.scene.background === bg,
+              }"
+              :aria-checked="!table.scene.floors[0]?.mapAssetId && table.scene.background === bg"
+              :disabled="table.readOnly"
+              @click="pickBackground(bg)"
+            >
+              <img :src="TABLE_BACKGROUND_URLS[bg]" alt="" />
+              <span>{{ t(`game.theater.backgrounds.${bg}`) }}</span>
+            </button>
+          </div>
+          <label class="small">
+            {{ t('game.theater.ownImage') }}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              :disabled="busy || table.readOnly"
+              @change="customBackground"
+            />
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="table.scene.movement === 'locked'"
+              :disabled="table.readOnly"
+              @change="
+                run(() =>
+                  table.updateScene({
+                    movement: ($event.target as HTMLInputElement).checked ? 'locked' : 'free',
+                  }),
+                )
+              "
+            />
+            {{ t('game.theater.lockMovement') }}
+          </label>
+        </div>
+      </details>
+
       <details open>
+        <summary>{{ t('game.theater.mood') }}</summary>
+        <div class="stack">
+          <div class="moods" role="radiogroup" :aria-label="t('game.theater.mood')">
+            <button
+              v-for="m in SCENE_MOODS"
+              :key="m"
+              type="button"
+              role="radio"
+              class="secondary small-btn"
+              :class="{ active: table.scene.mood === m }"
+              :aria-checked="table.scene.mood === m"
+              :disabled="table.readOnly"
+              @click="setMood(m)"
+            >
+              {{ t(`game.theater.moods.${m}`) }}
+            </button>
+          </div>
+          <button
+            v-if="table.scene.spotlight"
+            type="button"
+            class="secondary"
+            :disabled="table.readOnly"
+            @click="run(() => table.showToAll(null))"
+          >
+            {{ t('game.theater.closeForAll') }} — {{ table.scene.spotlight.title || '🖼️' }}
+          </button>
+        </div>
+      </details>
+
+      <details v-if="!table.isTheater" open>
         <summary>{{ t('game.scenes.fog') }}</summary>
         <div class="stack">
           <label class="check">
@@ -274,7 +427,7 @@ function removeScene(id: number): void {
         </div>
       </details>
 
-      <details open>
+      <details v-if="!table.isTheater" open>
         <summary>{{ t('game.vision.title') }}</summary>
         <div class="stack">
           <label class="check">
@@ -338,7 +491,7 @@ function removeScene(id: number): void {
         </div>
       </details>
 
-      <details open>
+      <details v-if="!table.isTheater" open>
         <summary>{{ t('game.floors.title') }}</summary>
         <ul class="list floors">
           <li
@@ -421,7 +574,7 @@ function removeScene(id: number): void {
             {{ t('game.scenes.name') }}
             <input v-model="form.name" maxlength="120" required />
           </label>
-          <div class="grid-2">
+          <div v-if="!table.isTheater" class="grid-2">
             <label>
               {{ t('game.scenes.width') }}
               <input v-model.number="form.width" type="number" min="100" max="20000" />
@@ -447,11 +600,12 @@ function removeScene(id: number): void {
               <input v-model="form.gridColor" type="color" />
             </label>
           </div>
-          <label class="check">
+          <label v-if="!table.isTheater" class="check">
             <input v-model="form.showGrid" type="checkbox" />
             {{ t('game.scenes.showGrid') }}
           </label>
           <button
+            v-if="!table.isTheater"
             type="button"
             class="secondary"
             :disabled="table.readOnly"
@@ -533,6 +687,58 @@ summary {
 }
 .floor.current {
   border-color: var(--accent);
+}
+/* Campos de arquivo têm largura intrínseca: sem isto, alargam a coluna. */
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stack > label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kinds {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.kinds legend {
+  font-size: 0.85rem;
+}
+.backgrounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.bg {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font-size: 0.8rem;
+}
+.bg img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.bg.current {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.moods .active {
+  background: var(--accent);
+  color: #fff;
 }
 input[type='color'] {
   padding: 0.1rem;

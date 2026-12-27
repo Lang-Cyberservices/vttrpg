@@ -168,6 +168,7 @@ export function registerTokenHandlers(kit: Kit, socket: IoSocket): void {
       const values = {
         sceneId: scene.id,
         floorId: await resolveFloor(scene.id, input.floorId),
+        kind: gm ? (input.kind ?? 'token') : 'token',
         // O sistema diz quem nasce enxergando (PJs, em geral).
         vision: (gm ? input.vision : undefined) ?? actorType?.tokenVision ?? DEFAULT_TOKEN_VISION,
         light: gm ? (input.light ?? null) : null,

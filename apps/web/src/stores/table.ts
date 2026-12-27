@@ -42,6 +42,8 @@ import {
   type CombatDto,
   type CreateItemInput,
   type ItemDto,
+  type SpotlightDto,
+  type SpotlightInput,
 } from '@vttrpg/shared';
 import { firstBlockingHit } from '@vttrpg/vision';
 
@@ -150,6 +152,19 @@ export const useTableStore = defineStore('table', () => {
       return tokens.value.filter((t) => t.party && t.vision.enabled && t.layer !== 'gm');
     }
     return tokens.value.filter((t) => isVisionSource(t, viewer.value, actorLevelOf(t.actorId)));
+  });
+  /** Cena atual é a mesa (modo teatro): sem grade, régua, névoa nem paredes. */
+  const isTheater = computed(() => scene.value?.kind === 'theater');
+  /** A mesa da campanha, para o mestre voltar a ela depois de um mapa. */
+  const tableScene = computed(() => scenes.value.find((x) => x.kind === 'theater') ?? null);
+  /** Imagem ampliada só para mim (duplo clique num handout). */
+  const localSpotlight = ref<SpotlightDto | null>(null);
+  /** O destaque que o mestre mostrou a todos foi fechado por mim (até ele mostrar outro). */
+  const dismissedSpotlight = ref<string | null>(null);
+  const spotlight = computed<SpotlightDto | null>(() => {
+    if (localSpotlight.value) return localSpotlight.value;
+    const shared = scene.value?.spotlight ?? null;
+    return shared && spotlightKey(shared) !== dismissedSpotlight.value ? shared : null;
   });
   const viewingInactive = computed(
     () => isGm.value && !!scene.value && scene.value.id !== campaign.value?.activeSceneId,
@@ -345,6 +360,8 @@ export const useTableStore = defineStore('table', () => {
     s.on('scene:updated', (p) => {
       if (p.scene.id !== scene.value?.id) return;
       scene.value = p.scene;
+      // Fechado para todos: o próximo destaque, mesmo igual, aparece de novo.
+      if (!p.scene.spotlight) dismissedSpotlight.value = null;
       // Um andar apagado leva junto o que estava nele.
       const floors = new Set(p.scene.floors.map((f) => f.id));
       tokens.value = tokens.value.filter((t) => floors.has(t.floorId));
@@ -436,6 +453,67 @@ export const useTableStore = defineStore('table', () => {
     system.value = null;
     openSheets.value = [];
     combat.value = null;
+    localSpotlight.value = null;
+    dismissedSpotlight.value = null;
+  }
+
+  // ---------- Modo teatro ----------
+
+  /** Com que personagem eu (ou, sendo mestre, outro jogador) sento à mesa. */
+  async function setSeat(actorId: number | null, userId?: number): Promise<void> {
+    await request('member:seat', { actorId, userId });
+  }
+
+  /**
+   * Mestre: solta uma imagem na mesa como handout, centrada em `at`, com a
+   * proporção da imagem (2,4 unidades no lado maior).
+   */
+  async function createHandout(
+    asset: { id: number; width: number | null; height: number | null },
+    name: string,
+    at: Point,
+  ): Promise<TokenDto | null> {
+    if (!scene.value) return null;
+    const grid = scene.value.gridSize;
+    const ratio = asset.width && asset.height ? asset.width / asset.height : 4 / 3;
+    const side = 2.4;
+    const fit = (v: number) => Math.min(30, Math.max(0.25, Math.round(v * 100) / 100));
+    const width = fit(ratio >= 1 ? side : side * ratio);
+    const height = fit(ratio >= 1 ? side / ratio : side);
+    return createToken({
+      kind: 'handout',
+      name,
+      imageAssetId: asset.id,
+      width,
+      height,
+      displayBars: 'gm',
+      x: Math.round(at.x - (width * grid) / 2),
+      y: Math.round(at.y - (height * grid) / 2),
+    });
+  }
+
+  /** Mestre: leva todos de volta à mesa. */
+  async function returnToTable(): Promise<void> {
+    const target = tableScene.value;
+    if (!target) return;
+    await activateScene(target.id);
+    if (scene.value?.id !== target.id) await loadScene(target.id);
+  }
+
+  /** Mestre: mostra uma imagem em destaque para todos na cena (null fecha para todos). */
+  async function showToAll(input: SpotlightInput | null): Promise<void> {
+    await updateScene({ spotlight: input });
+  }
+
+  /** Amplia uma imagem só para mim. */
+  function enlarge(image: SpotlightDto): void {
+    localSpotlight.value = image;
+  }
+
+  /** Fecha o destaque na minha tela; o do mestre continua para os outros. */
+  function closeSpotlight(): void {
+    if (localSpotlight.value) localSpotlight.value = null;
+    else if (scene.value?.spotlight) dismissedSpotlight.value = spotlightKey(scene.value.spotlight);
   }
 
   // ---------- Ações ----------
@@ -578,11 +656,12 @@ export const useTableStore = defineStore('table', () => {
   async function placeActor(actorId: number, at: Point): Promise<TokenDto | null> {
     if (!scene.value) return null;
     const grid = scene.value.gridSize;
-    return createToken({
-      actorId,
-      x: Math.max(0, Math.round((at.x - grid / 2) / grid) * grid),
-      y: Math.max(0, Math.round((at.y - grid / 2) / grid) * grid),
-    });
+    const free = scene.value.gridType === 'none';
+    const place = (v: number) =>
+      Math.max(0, free ? Math.round(v - grid / 2) : Math.round((v - grid / 2) / grid) * grid);
+    // Na mesa o token é um cartão em pé (retrato).
+    const card = scene.value.kind === 'theater' ? { width: 1.2, height: 1.6 } : {};
+    return createToken({ actorId, x: place(at.x), y: place(at.y), ...card });
   }
 
   /** Atualização otimista: aplica já, corrige se o servidor recusar (RNF-005). */
@@ -651,7 +730,12 @@ export const useTableStore = defineStore('table', () => {
   async function createScene(input: CreateSceneInput): Promise<SceneDto> {
     const created = await request<SceneDto>('scene:create', input);
     if (!scenes.value.some((s) => s.id === created.id)) {
-      scenes.value.push({ id: created.id, name: created.name, sort: created.sort });
+      scenes.value.push({
+        id: created.id,
+        name: created.name,
+        sort: created.sort,
+        kind: created.kind,
+      });
     }
     await loadScene(created.id);
     return created;
@@ -1127,6 +1211,15 @@ export const useTableStore = defineStore('table', () => {
     flash,
     walls,
     lights,
+    isTheater,
+    tableScene,
+    spotlight,
+    setSeat,
+    createHandout,
+    returnToTable,
+    showToAll,
+    enlarge,
+    closeSpotlight,
     floorId,
     floor,
     floorTokens,
@@ -1173,3 +1266,5 @@ export const useTableStore = defineStore('table', () => {
     endCombat,
   };
 });
+
+const spotlightKey = (s: SpotlightDto) => `${s.imageAssetId}|${s.title}`;

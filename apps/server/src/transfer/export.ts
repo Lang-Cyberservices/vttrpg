@@ -158,6 +158,7 @@ export async function collectCampaign(
       return {
         id: s.id,
         name: s.name,
+        kind: s.kind,
         sort: s.sort,
         width: s.width,
         height: s.height,
@@ -169,6 +170,8 @@ export async function collectCampaign(
         mapOffsetX: s.mapOffsetX,
         mapOffsetY: s.mapOffsetY,
         backgroundColor: s.backgroundColor,
+        background: s.background,
+        mood: s.mood,
         fog: s.fog,
         vision: s.vision,
         movement: s.movement,
@@ -205,6 +208,7 @@ export async function collectCampaign(
           .map((t) => ({
             id: t.id,
             floorId: t.floorId,
+            kind: t.kind,
             name: t.name,
             imageAssetId: asset(t.imageAssetId),
             x: t.x,

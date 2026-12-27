@@ -27,9 +27,13 @@ import ModuleFrame from '../components/table/ModuleFrame.vue';
 import ModulesPanel from '../components/table/ModulesPanel.vue';
 import PeoplePanel from '../components/table/PeoplePanel.vue';
 import ScenesPanel from '../components/table/ScenesPanel.vue';
+import SeatsBar from '../components/table/SeatsBar.vue';
+import SpotlightOverlay from '../components/table/SpotlightOverlay.vue';
 import TokensPanel from '../components/table/TokensPanel.vue';
+import { uploadAsset } from '../api/assets.js';
 import { draftFromDrag, type AlignDraft } from '../game/grid-align.js';
 import { MapRenderer, type Tool } from '../game/MapRenderer.js';
+import { MOOD_STYLES } from '../game/theater.js';
 import type { VisionState } from '../game/VisionRenderer.js';
 import { ENTRY_DRAG_TYPE, useContentStore, type EntryDrag } from '../stores/content.js';
 import { useModulesStore } from '../stores/modules.js';
@@ -78,6 +82,8 @@ const tools = computed(() => {
     { id: 'ruler', icon: '📏', label: t('game.tools.ruler') },
     { id: 'ping', icon: '◎', label: t('game.tools.ping') },
   ];
+  // Na mesa (teatro da mente) não se mede nem se desenha: só mexer nas coisas e apontar.
+  if (table.isTheater) return list.filter((x) => x.id !== 'ruler');
   if (table.isGm && table.scene?.fog.enabled) {
     list.push(
       { id: 'fogReveal', icon: '☀', label: t('game.tools.fogReveal') },
@@ -107,7 +113,10 @@ const coreTabs = computed(() =>
       'players',
       'modules',
     ] as const
-  ).filter((x) => (x !== 'scenes' && x !== 'map' && x !== 'modules') || table.isGm),
+  )
+    .filter((x) => (x !== 'scenes' && x !== 'map' && x !== 'modules') || table.isGm)
+    // Paredes e luzes não existem na mesa.
+    .filter((x) => x !== 'map' || !table.isTheater),
 );
 const tabs = computed<{ id: Tab; icon: string; label: string }[]>(() => [
   ...coreTabs.value.map((x) => ({ id: x, icon: TAB_ICONS[x], label: t(`game.tabs.${x}`) })),
@@ -177,7 +186,15 @@ onMounted(async () => {
     canMove: (token) => table.canMove(token),
     onSelect: (id) => (table.selectedTokenId = id),
     onTokenMove: (token, x, y) => void table.updateToken(token.id, { x, y }),
-    onTokenOpen: (token) => table.openTokenSheet(token),
+    onTokenOpen: (token) => {
+      if (token.kind === 'handout' && token.imageUrl && token.imageAssetId) {
+        table.enlarge({
+          imageAssetId: token.imageAssetId,
+          imageUrl: token.imageUrl,
+          title: token.name,
+        });
+      } else table.openTokenSheet(token);
+    },
     barsFor: (token) => table.tokenValues(token),
     onPing: (p) => table.ping(p),
     onRuler: (points) => table.ruler(points),
@@ -303,6 +320,12 @@ watch(
   },
 );
 watch(
+  () => table.isTheater,
+  (theater) => {
+    if (theater && !['select', 'ping'].includes(tool.value)) tool.value = 'select';
+  },
+);
+watch(
   () => table.isGm,
   (gm) => {
     if (!gm && ['wall', 'light', 'gridAlign'].includes(tool.value)) tool.value = 'select';
@@ -314,9 +337,9 @@ function onKey(e: KeyboardEvent): void {
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
   if (e.ctrlKey || e.metaKey) return;
   const key = e.key.toLowerCase();
-  const canDraw = table.isGm && !!table.scene && !table.readOnly;
+  const canDraw = table.isGm && !!table.scene && !table.readOnly && !table.isTheater;
   if (key === 'v') tool.value = 'select';
-  else if (key === 'r') tool.value = 'ruler';
+  else if (key === 'r' && !table.isTheater) tool.value = 'ruler';
   else if (key === 'p') tool.value = 'ping';
   else if (key === 'w' && canDraw) tool.value = 'wall';
   else if (key === 'l' && canDraw) tool.value = 'light';
@@ -371,14 +394,38 @@ function centerView(): void {
   renderer?.centerView();
 }
 
+const moodStyle = computed(() => {
+  const mood = table.scene?.mood;
+  return mood && mood !== 'none' ? { background: MOOD_STYLES[mood] } : null;
+});
+
+/** Mestre num mapa: um clique leva todos de volta à mesa. */
+const canReturnToTable = computed(
+  () => table.isGm && !table.readOnly && !!table.tableScene && !table.isTheater,
+);
+function returnToTable(): void {
+  void table.returnToTable().catch((e: Error) => table.flash(e.message));
+}
+
 // Arrastar uma ficha do compêndio para o mapa (critério do M6).
 const canDropEntry = computed(() => table.isGm && !!table.scene && !table.readOnly);
 function onStageDragOver(ev: DragEvent): void {
-  if (!canDropEntry.value || !ev.dataTransfer?.types.includes(ENTRY_DRAG_TYPE)) return;
+  const types = ev.dataTransfer?.types ?? [];
+  if (!canDropEntry.value || (!types.includes(ENTRY_DRAG_TYPE) && !types.includes('Files'))) {
+    return;
+  }
   ev.preventDefault();
-  ev.dataTransfer.dropEffect = 'copy';
+  ev.dataTransfer!.dropEffect = 'copy';
 }
 function onStageDrop(ev: DragEvent): void {
+  // Imagem do computador solta na mesa: vira handout.
+  const files = [...(ev.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+  if (files.length && canDropEntry.value && renderer) {
+    ev.preventDefault();
+    const at = renderer.clientToWorld(ev.clientX, ev.clientY);
+    files.forEach((file, i) => void dropHandout(file, { x: at.x + i * 30, y: at.y + i * 30 }));
+    return;
+  }
   const raw = ev.dataTransfer?.getData(ENTRY_DRAG_TYPE);
   if (!raw || !canDropEntry.value || !renderer) return;
   ev.preventDefault();
@@ -386,6 +433,15 @@ function onStageDrop(ev: DragEvent): void {
   if (entry.kind !== 'actor') return;
   const at = renderer.clientToWorld(ev.clientX, ev.clientY);
   void content.placeEntry(entry.source, entry.key, at).catch((e: Error) => table.flash(e.message));
+}
+
+async function dropHandout(file: File, at: { x: number; y: number }): Promise<void> {
+  try {
+    const asset = await uploadAsset(props.id, file);
+    await table.createHandout(asset, file.name.replace(/\.[^.]+$/, '').slice(0, 100) || '?', at);
+  } catch (e) {
+    table.flash(e instanceof Error ? e.message : String(e));
+  }
 }
 
 function viewCenter() {
@@ -397,6 +453,7 @@ function viewCenter() {
   <div class="table">
     <div class="stage" @dragover="onStageDragOver" @drop="onStageDrop">
       <div ref="host" class="canvas-host" />
+      <div v-if="moodStyle" class="mood" :style="moodStyle" aria-hidden="true" />
       <DiceOverlay />
 
       <div class="toolbar" role="toolbar">
@@ -422,6 +479,16 @@ function viewCenter() {
         </button>
         <button type="button" class="icon" :title="t('game.tools.center')" @click="centerView">
           ⌖
+        </button>
+        <button
+          v-if="canReturnToTable"
+          type="button"
+          class="icon"
+          :title="t('game.theater.returnToTable')"
+          :aria-label="t('game.theater.returnToTable')"
+          @click="returnToTable"
+        >
+          🎭
         </button>
         <DiceTray />
         <button
@@ -496,8 +563,11 @@ function viewCenter() {
         :offset="i % 8"
       />
 
+      <SeatsBar v-if="table.isTheater" />
       <MacroBar />
       <MacroWindow v-if="modules.editorOpen" />
+
+      <SpotlightOverlay />
 
       <p v-if="table.campaign && !table.scene" class="empty-scene">
         {{ table.isGm ? t('game.noSceneGm') : t('game.noScene') }}
@@ -560,6 +630,13 @@ function viewCenter() {
 .canvas-host {
   position: absolute;
   inset: 0;
+}
+/* Clima da cena: tom por cima do mapa, sem bloquear o mouse. */
+.mood {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: background 0.8s ease;
 }
 .toolbar {
   position: absolute;

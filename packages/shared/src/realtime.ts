@@ -28,6 +28,19 @@ import {
   type TokenVision,
   type WallDto,
 } from './geometry.js';
+import {
+  SCENE_KINDS,
+  SCENE_MOODS,
+  SpotlightSchema,
+  TABLE_BACKGROUNDS,
+  TOKEN_KINDS,
+  type SceneKind,
+  type SceneMood,
+  type SeatDto,
+  type SpotlightDto,
+  type TableBackground,
+  type TokenKind,
+} from './theater.js';
 
 const Id = z.number().int().positive();
 const Coord = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -58,6 +71,7 @@ export interface SceneSummaryDto {
   id: number;
   name: string;
   sort: number;
+  kind: SceneKind;
 }
 
 export interface SceneDto extends SceneSummaryDto {
@@ -78,6 +92,11 @@ export interface SceneDto extends SceneSummaryDto {
   mapOffsetX: number;
   mapOffsetY: number;
   backgroundColor: string;
+  /** Fundo de mesa pronto (modo teatro); o mapa do andar, se houver, tem precedência. */
+  background: TableBackground | null;
+  mood: SceneMood;
+  /** Imagem em destaque para todos na cena ("Mostrar a todos"). */
+  spotlight: SpotlightDto | null;
   fog: FogState;
   vision: SceneVision;
   movement: SceneMovement;
@@ -86,6 +105,7 @@ export interface SceneDto extends SceneSummaryDto {
 
 export const CreateSceneSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  kind: z.enum(SCENE_KINDS).default('map'),
   /** Mapa do primeiro andar. */
   mapAssetId: Id.nullable().default(null),
   width: z.number().int().min(100).max(20_000).optional(),
@@ -107,6 +127,9 @@ export const ScenePatchSchema = z
     mapOffsetX: z.number().finite().min(-500).max(500),
     mapOffsetY: z.number().finite().min(-500).max(500),
     backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    background: z.enum(TABLE_BACKGROUNDS).nullable(),
+    mood: z.enum(SCENE_MOODS),
+    spotlight: SpotlightSchema.nullable(),
     sort: z.number().int().min(0).max(100_000),
     vision: SceneVisionSchema,
     movement: z.enum(SCENE_MOVEMENT),
@@ -125,6 +148,7 @@ export interface TokenDto {
   id: number;
   sceneId: number;
   floorId: number;
+  kind: TokenKind;
   /** Vazio quando quem recebe não pode ver o nome (`displayName`). */
   name: string;
   imageAssetId: number | null;
@@ -167,6 +191,7 @@ export interface TokenDto {
 }
 
 export const TokenFieldsSchema = z.object({
+  kind: z.enum(TOKEN_KINDS),
   name: z.string().trim().min(1).max(100),
   imageAssetId: Id.nullable(),
   x: Coord,
@@ -189,6 +214,7 @@ export const TokenFieldsSchema = z.object({
 });
 
 export const CreateTokenSchema = TokenFieldsSchema.partial({
+  kind: true,
   imageAssetId: true,
   width: true,
   height: true,
@@ -294,6 +320,8 @@ export interface PresenceMemberDto {
   displayName: string;
   role: CampaignRole;
   online: boolean;
+  /** Personagem com que o jogador está sentado à mesa (modo teatro). */
+  seat: SeatDto | null;
 }
 
 export interface JoinResultDto {

@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { loadConfig } from '../config.js';
 import { createDb } from './client.js';
 import { campaignMembers, campaigns, users } from './schema.js';
+import { createTheaterScene } from '../services/theater.js';
 
 const config = loadConfig();
 const { db, close } = createDb(config.DATABASE_URL);
@@ -34,6 +35,11 @@ try {
       userId: gm!.id,
       role: 'gm',
     });
+    const sceneId = await createTheaterScene(db, res.insertId, 'Mesa');
+    await db
+      .update(campaigns)
+      .set({ activeSceneId: sceneId })
+      .where(eq(campaigns.id, res.insertId));
   }
   console.log('Seed aplicado.');
 } finally {

@@ -41,6 +41,8 @@ export const CreateCampaignSchema = z.object({
   description: z.string().trim().max(5000).optional(),
   /** Sistema de RPG instalado (RN-011); padrão "simple". */
   systemId: z.string().min(1).max(41).default('simple'),
+  /** Começa com uma mesa (cena de teatro) já ativa. */
+  theater: z.boolean().default(true),
 });
 export type CreateCampaignInput = z.input<typeof CreateCampaignSchema>;
 

@@ -29,22 +29,28 @@ Abra http://localhost:5180, crie uma conta e uma campanha, gere um convite e man
 
 ### Na mesa
 
-| Ação                  | Como                                                                    |
-| --------------------- | ----------------------------------------------------------------------- |
-| Mover o mapa / zoom   | arrastar com botão direito ou do meio (ou o fundo) / roda do mouse      |
-| Mover token           | arrastar (encaixa na grade; com Shift fica livre)                       |
-| Régua / ping          | `R` e arrastar / `P` e clicar, ou Alt+clique                            |
-| Rolar dados           | `/r 1d20+5 # Ataque`; `/gr` só para o mestre, `/br` às cegas            |
-| Sussurrar             | `/w Nome da pessoa texto`                                               |
-| Névoa (mestre)        | aba **Cenas** → ativar → ferramentas ☀ revelar / ☁ esconder no mapa     |
-| Token oculto (mestre) | camada **Mestre (oculto)** no token: jogadores não recebem nem o dado   |
-| Criar personagem      | aba **Atores** → Novo ator; quem cria é dono                            |
-| Colocar token do ator | aba **Atores** → ⤓ (jogador: só atores próprios, na cena ativa)         |
-| Abrir ficha           | duplo clique no token, ou clicar no ator na aba **Atores**              |
-| Campos da ficha       | sistema Simples: aba **Atores** → Editar campos da ficha (mestre)       |
-| Posse (mestre)        | ficha → aba **Ator**: posse padrão e por pessoa                         |
-| Rolar pela ficha      | clicar no 🎲 do rótulo ou num botão de ação; `/r 1d20+@for_mod` no chat |
-| Sistema de RPG        | escolhido ao criar a campanha; troca na página da campanha (mestre)     |
+| Ação                  | Como                                                                      |
+| --------------------- | ------------------------------------------------------------------------- |
+| Mover o mapa / zoom   | arrastar com botão direito ou do meio (ou o fundo) / roda do mouse        |
+| Mover token           | arrastar (encaixa na grade; com Shift fica livre)                         |
+| Régua / ping          | `R` e arrastar / `P` e clicar, ou Alt+clique                              |
+| Rolar dados           | `/r 1d20+5 # Ataque`; `/gr` só para o mestre, `/br` às cegas              |
+| Sussurrar             | `/w Nome da pessoa texto`                                                 |
+| Névoa (mestre)        | aba **Cenas** → ativar → ferramentas ☀ revelar / ☁ esconder no mapa       |
+| Token oculto (mestre) | camada **Mestre (oculto)** no token: jogadores não recebem nem o dado     |
+| Criar personagem      | aba **Atores** → Novo ator; quem cria é dono                              |
+| Colocar token do ator | aba **Atores** → ⤓ (jogador: só atores próprios, na cena ativa)           |
+| Abrir ficha           | duplo clique no token, ou clicar no ator na aba **Atores**                |
+| Campos da ficha       | sistema Simples: aba **Atores** → Editar campos da ficha (mestre)         |
+| Posse (mestre)        | ficha → aba **Ator**: posse padrão e por pessoa                           |
+| Rolar pela ficha      | clicar no 🎲 do rótulo ou num botão de ação; `/r 1d20+@for_mod` no chat   |
+| Sistema de RPG        | escolhido ao criar a campanha; troca na página da campanha (mestre)       |
+| Mesa (modo teatro)    | toda campanha nova abre nela: sem grade, peças e imagens soltas           |
+| Lugar à mesa          | aba **Atores** → 🪑 no seu personagem (padrão: o primeiro que você tem)   |
+| Handout               | arrastar uma imagem do computador para a mesa, ou aba **Tokens** (mestre) |
+| Mostrar a todos       | handout selecionado → 📣 (mestre); duplo clique só amplia para você       |
+| Fundo e clima         | aba **Cenas** → Mesa / Clima (mestre)                                     |
+| Voltar à mesa         | 🎭 na barra de ferramentas, quando o mestre está num mapa                 |
 
 ## Serviços de dev
 

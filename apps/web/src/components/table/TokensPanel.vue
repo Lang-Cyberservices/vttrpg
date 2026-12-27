@@ -54,23 +54,64 @@ async function create(): Promise<void> {
       : null;
     const c = props.viewCenter();
     const size = draft.value.size;
+    const free = table.scene?.gridType === 'none';
+    // Na mesa o token é um cartão em pé (retrato).
+    const tall = table.isTheater ? 4 / 3 : 1;
+    const place = (v: number, side: number) =>
+      Math.max(0, free ? Math.round(v - side / 2) : Math.round((v - side / 2) / grid) * grid);
     await table.createToken({
       name: draft.value.name,
       color: draft.value.color,
       width: size,
-      height: size,
+      height: size * tall,
       layer: draft.value.layer,
       controlledBy: draft.value.controlledBy,
       imageAssetId,
-      // No centro da tela, encaixado na grade.
-      x: Math.max(0, Math.round((c.x - (size * grid) / 2) / grid) * grid),
-      y: Math.max(0, Math.round((c.y - (size * grid) / 2) / grid) * grid),
+      // No centro da tela, encaixado na grade (se houver).
+      x: place(c.x, size * grid),
+      y: place(c.y, size * tall * grid),
     });
     draft.value.name = '';
     draft.value.controlledBy = [];
     draftFile.value = null;
   });
   busy.value = false;
+}
+
+// ---------- Handouts (imagens soltas na mesa) ----------
+const handoutName = ref('');
+const handoutFile = ref<File | null>(null);
+const handoutInput = ref<HTMLInputElement | null>(null);
+
+async function createHandout(): Promise<void> {
+  const file = handoutFile.value;
+  if (!file) return;
+  busy.value = true;
+  await run(async () => {
+    const asset = await uploadAsset(props.campaignId, file);
+    const name = handoutName.value.trim() || file.name.replace(/\.[^.]+$/, '').slice(0, 100);
+    await table.createHandout(asset, name || '?', props.viewCenter());
+    handoutName.value = '';
+    handoutFile.value = null;
+    if (handoutInput.value) handoutInput.value.value = '';
+  });
+  busy.value = false;
+}
+
+const selectedHandout = computed(() =>
+  table.selectedToken?.kind === 'handout' ? table.selectedToken : null,
+);
+
+function showHandout(): void {
+  const tok = selectedHandout.value;
+  if (!tok?.imageAssetId) return;
+  void run(() => table.showToAll({ imageAssetId: tok.imageAssetId!, title: tok.name }));
+}
+
+function enlargeHandout(): void {
+  const tok = selectedHandout.value;
+  if (!tok?.imageAssetId || !tok.imageUrl) return;
+  table.enlarge({ imageAssetId: tok.imageAssetId, imageUrl: tok.imageUrl, title: tok.name });
 }
 
 // ---------- Token selecionado ----------
@@ -131,12 +172,15 @@ function save(): Promise<void> {
   const tok = table.selectedToken;
   if (!tok) return Promise.resolve();
   const e = edit.value;
+  // O tamanho muda a largura; a altura acompanha a proporção (cartões e handouts).
+  const ratio = tok.width > 0 ? tok.height / tok.width : 1;
+  const height = Math.min(30, Math.max(0.25, Math.round(e.size * ratio * 100) / 100));
   return run(() =>
     table.updateToken(tok.id, {
       name: e.name,
       color: e.color,
       width: e.size,
-      height: e.size,
+      height,
       layer: e.layer,
       controlledBy: e.controlledBy,
       actorId: e.actorId,
@@ -213,7 +257,8 @@ function openSheet(): void {
         :class="{ current: tok.id === table.selectedTokenId }"
         @click="select(tok)"
       >
-        <span class="swatch" :style="{ background: tok.color }" />
+        <span v-if="tok.kind === 'handout'" aria-hidden="true">🖼️</span>
+        <span v-else class="swatch" :style="{ background: tok.color }" />
         <span class="grow">{{ tok.name }}</span>
         <span v-if="(table.scene?.floors.length ?? 0) > 1" class="muted small">
           {{ table.scene?.floors.find((f) => f.id === tok.floorId)?.name }}
@@ -225,6 +270,21 @@ function openSheet(): void {
     <button v-if="table.selectedToken?.actorId" type="button" class="secondary" @click="openSheet">
       {{ t('game.tokens.openSheet') }}
     </button>
+
+    <div v-if="selectedHandout" class="row">
+      <button type="button" class="secondary grow" @click="enlargeHandout">
+        🔍 {{ t('game.theater.enlarge') }}
+      </button>
+      <button
+        v-if="table.isGm"
+        type="button"
+        class="grow"
+        :disabled="table.readOnly"
+        @click="showHandout"
+      >
+        📣 {{ t('game.theater.showToAll') }}
+      </button>
+    </div>
 
     <template v-if="table.isGm">
       <section v-if="table.selectedToken" class="card-lite">
@@ -265,112 +325,114 @@ function openSheet(): void {
               </option>
             </select>
           </label>
-          <label>
-            {{ t('game.tokens.actor') }}
-            <select v-model="edit.actorId">
-              <option :value="null">{{ t('common.none') }}</option>
-              <option v-for="a in table.actors" :key="a.id" :value="a.id">{{ a.name }}</option>
-            </select>
-          </label>
-          <template v-if="edit.actorId">
-            <label class="check">
-              <input v-model="edit.actorLink" type="checkbox" />
-              {{ t('game.tokens.actorLink') }}
+          <template v-if="!selectedHandout">
+            <label>
+              {{ t('game.tokens.actor') }}
+              <select v-model="edit.actorId">
+                <option :value="null">{{ t('common.none') }}</option>
+                <option v-for="a in table.actors" :key="a.id" :value="a.id">{{ a.name }}</option>
+              </select>
             </label>
+            <template v-if="edit.actorId">
+              <label class="check">
+                <input v-model="edit.actorLink" type="checkbox" />
+                {{ t('game.tokens.actorLink') }}
+              </label>
+              <div class="grid-2">
+                <label>
+                  {{ t('game.tokens.bar1') }}
+                  <select v-model="edit.bar1">
+                    <option :value="null">{{ t('common.none') }}</option>
+                    <option v-for="f in resources" :key="f.key" :value="f.key">
+                      {{ L(f.label) }}
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  {{ t('game.tokens.bar2') }}
+                  <select v-model="edit.bar2">
+                    <option :value="null">{{ t('common.none') }}</option>
+                    <option v-for="f in resources" :key="f.key" :value="f.key">
+                      {{ L(f.label) }}
+                    </option>
+                  </select>
+                </label>
+              </div>
+            </template>
+            <label v-if="(table.scene?.floors.length ?? 0) > 1">
+              {{ t('game.floors.floor') }}
+              <select v-model="edit.floorId">
+                <option v-for="f in table.scene?.floors" :key="f.id" :value="f.id">
+                  {{ f.name }}
+                </option>
+              </select>
+            </label>
+            <fieldset>
+              <legend>{{ t('game.vision.tokenVision') }}</legend>
+              <label class="check">
+                <input v-model="edit.visionEnabled" type="checkbox" />
+                {{ t('game.vision.hasVision') }}
+              </label>
+              <label>
+                {{ t('game.vision.darkvision', { units }) }}
+                <input
+                  v-model.number="edit.visionRange"
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  :placeholder="t('common.none')"
+                  :disabled="!edit.visionEnabled"
+                />
+              </label>
+            </fieldset>
+            <fieldset>
+              <legend>{{ t('game.vision.tokenLight') }}</legend>
+              <label class="check">
+                <input v-model="edit.lightOn" type="checkbox" />
+                {{ t('game.vision.carriesLight') }}
+              </label>
+              <div v-if="edit.lightOn" class="grid-2">
+                <label>
+                  {{ t('game.vision.bright', { units }) }}
+                  <input v-model.number="edit.lightBright" type="number" min="0" step="0.5" />
+                </label>
+                <label>
+                  {{ t('game.vision.dim', { units }) }}
+                  <input v-model.number="edit.lightDim" type="number" min="0" step="0.5" />
+                </label>
+                <label>
+                  {{ t('game.vision.color') }}
+                  <input v-model="edit.lightColor" type="color" />
+                </label>
+              </div>
+            </fieldset>
             <div class="grid-2">
               <label>
-                {{ t('game.tokens.bar1') }}
-                <select v-model="edit.bar1">
-                  <option :value="null">{{ t('common.none') }}</option>
-                  <option v-for="f in resources" :key="f.key" :value="f.key">
-                    {{ L(f.label) }}
+                {{ t('game.tokens.displayName') }}
+                <select v-model="edit.displayName">
+                  <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
+                    {{ t(`game.tokens.displays.${d}`) }}
                   </option>
                 </select>
               </label>
               <label>
-                {{ t('game.tokens.bar2') }}
-                <select v-model="edit.bar2">
-                  <option :value="null">{{ t('common.none') }}</option>
-                  <option v-for="f in resources" :key="f.key" :value="f.key">
-                    {{ L(f.label) }}
+                {{ t('game.tokens.displayBars') }}
+                <select v-model="edit.displayBars">
+                  <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
+                    {{ t(`game.tokens.displays.${d}`) }}
+                  </option>
+                </select>
+              </label>
+              <label>
+                {{ t('game.tokens.displayEffects') }}
+                <select v-model="edit.displayEffects">
+                  <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
+                    {{ t(`game.tokens.displays.${d}`) }}
                   </option>
                 </select>
               </label>
             </div>
           </template>
-          <label v-if="(table.scene?.floors.length ?? 0) > 1">
-            {{ t('game.floors.floor') }}
-            <select v-model="edit.floorId">
-              <option v-for="f in table.scene?.floors" :key="f.id" :value="f.id">
-                {{ f.name }}
-              </option>
-            </select>
-          </label>
-          <fieldset>
-            <legend>{{ t('game.vision.tokenVision') }}</legend>
-            <label class="check">
-              <input v-model="edit.visionEnabled" type="checkbox" />
-              {{ t('game.vision.hasVision') }}
-            </label>
-            <label>
-              {{ t('game.vision.darkvision', { units }) }}
-              <input
-                v-model.number="edit.visionRange"
-                type="number"
-                min="0"
-                step="0.5"
-                :placeholder="t('common.none')"
-                :disabled="!edit.visionEnabled"
-              />
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>{{ t('game.vision.tokenLight') }}</legend>
-            <label class="check">
-              <input v-model="edit.lightOn" type="checkbox" />
-              {{ t('game.vision.carriesLight') }}
-            </label>
-            <div v-if="edit.lightOn" class="grid-2">
-              <label>
-                {{ t('game.vision.bright', { units }) }}
-                <input v-model.number="edit.lightBright" type="number" min="0" step="0.5" />
-              </label>
-              <label>
-                {{ t('game.vision.dim', { units }) }}
-                <input v-model.number="edit.lightDim" type="number" min="0" step="0.5" />
-              </label>
-              <label>
-                {{ t('game.vision.color') }}
-                <input v-model="edit.lightColor" type="color" />
-              </label>
-            </div>
-          </fieldset>
-          <div class="grid-2">
-            <label>
-              {{ t('game.tokens.displayName') }}
-              <select v-model="edit.displayName">
-                <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
-                  {{ t(`game.tokens.displays.${d}`) }}
-                </option>
-              </select>
-            </label>
-            <label>
-              {{ t('game.tokens.displayBars') }}
-              <select v-model="edit.displayBars">
-                <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
-                  {{ t(`game.tokens.displays.${d}`) }}
-                </option>
-              </select>
-            </label>
-            <label>
-              {{ t('game.tokens.displayEffects') }}
-              <select v-model="edit.displayEffects">
-                <option v-for="d in TOKEN_DISPLAYS" :key="d" :value="d">
-                  {{ t(`game.tokens.displays.${d}`) }}
-                </option>
-              </select>
-            </label>
-          </div>
           <fieldset>
             <legend>{{ t('game.tokens.controlledBy') }}</legend>
             <label v-for="m in players" :key="m.userId" class="check">
@@ -398,6 +460,30 @@ function openSheet(): void {
         </form>
       </section>
       <p v-else class="muted small">{{ t('game.tokens.noneSelected') }}</p>
+
+      <details :open="table.isTheater">
+        <summary>🖼️ {{ t('game.theater.newHandout') }}</summary>
+        <form v-if="table.scene" class="stack" @submit.prevent="createHandout">
+          <label>
+            {{ t('game.tokens.image') }}
+            <input
+              ref="handoutInput"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              required
+              @change="handoutFile = ($event.target as HTMLInputElement).files?.[0] ?? null"
+            />
+          </label>
+          <label>
+            {{ t('game.theater.caption') }} <span class="muted">({{ t('common.optional') }})</span>
+            <input v-model="handoutName" maxlength="100" />
+          </label>
+          <p class="muted small">{{ t('game.theater.handoutHint') }}</p>
+          <button type="submit" :disabled="busy || table.readOnly || !handoutFile">
+            {{ t('common.create') }}
+          </button>
+        </form>
+      </details>
 
       <details :open="table.tokens.length === 0">
         <summary>{{ t('game.tokens.new') }}</summary>

@@ -68,7 +68,8 @@ describe('visão e luz', () => {
     gm = await registerUser(server.baseUrl, 'Mestre');
     alice = await registerUser(server.baseUrl, 'Alice');
     bob = await registerUser(server.baseUrl, 'Bob');
-    campaignId = (await gm.post('/campaigns', { name: 'Masmorra' })).body.campaign.id;
+    campaignId = (await gm.post('/campaigns', { theater: false, name: 'Masmorra' })).body.campaign
+      .id;
     const code = (await gm.post(`/campaigns/${campaignId}/invites`, {})).body.invite.code;
     await alice.post(`/invites/${code}/accept`);
     await bob.post(`/invites/${code}/accept`);

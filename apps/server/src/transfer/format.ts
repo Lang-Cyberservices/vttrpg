@@ -25,6 +25,10 @@ import {
   SessionInfoSchema,
   TOKEN_DISPLAYS,
   TOKEN_LAYERS,
+  SCENE_KINDS,
+  SCENE_MOODS,
+  TABLE_BACKGROUNDS,
+  TOKEN_KINDS,
   TokenLightSchema,
   TokenVisionSchema,
   WALL_DOORS,
@@ -84,6 +88,8 @@ export const AssetSchema = z.object({
 export const SceneSchema = z.object({
   id: Id,
   name: Str(120),
+  // Pacotes antigos não têm o modo teatro.
+  kind: z.enum(SCENE_KINDS).default('map'),
   sort: z.number().int().min(0),
   width: z.number().int().min(1).max(100_000),
   height: z.number().int().min(1).max(100_000),
@@ -96,6 +102,8 @@ export const SceneSchema = z.object({
   mapOffsetX: Num.default(0),
   mapOffsetY: Num.default(0),
   backgroundColor: Color,
+  background: z.enum(TABLE_BACKGROUNDS).nullable().default(null),
+  mood: z.enum(SCENE_MOODS).default('none'),
   fog: z.object({ enabled: z.boolean(), ops: z.array(FogOpSchema).max(5000) }),
   vision: SceneVisionSchema,
   movement: z.enum(SCENE_MOVEMENT),
@@ -137,6 +145,7 @@ export const SceneSchema = z.object({
       z.object({
         id: Id,
         floorId: Id,
+        kind: z.enum(TOKEN_KINDS).default('token'),
         name: Str(100),
         imageAssetId: Ref,
         x: Num,
