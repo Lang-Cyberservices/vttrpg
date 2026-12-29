@@ -668,11 +668,11 @@ const en: typeof ptBR = {
     players: { online: 'online', offline: 'offline', you: 'you' },
     theater: {
       title: 'Table',
-      hint: 'Theater of the mind: no grid, no measuring. Drag cards and pictures around the table freely.',
+      hint: 'No grid, no measuring. Drag cards and pictures around the table freely.',
       kind: 'Scene type',
       kinds: { theater: 'Table', map: 'Map' },
       kindHints: {
-        theater: 'theater of the mind, no grid',
+        theater: 'no grid',
         map: 'tactical map with a grid',
       },
       background: 'Table surface',
@@ -698,7 +698,6 @@ const en: typeof ptBR = {
       seated: 'Seated with this one (click to stand up)',
       seatOf: 'Character at the table',
       seatAuto: 'Automatic (their first one)',
-      startWithTable: 'Start with a table (theater of the mind)',
     },
   },
   admin: {

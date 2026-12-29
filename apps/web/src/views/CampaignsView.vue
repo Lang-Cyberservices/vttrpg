@@ -21,8 +21,6 @@ const error = ref('');
 const L = useLocalized();
 const systems = ref<SystemSummaryDto[]>([]);
 const systemId = ref('simple');
-/** Começa com a mesa (modo teatro) já ativa. */
-const theater = ref(true);
 const usable = computed(() => systems.value.filter((s) => s.status === 'ok'));
 const chosen = computed(() => systems.value.find((s) => s.id === systemId.value));
 const systemName = (id: string) => {
@@ -50,7 +48,6 @@ async function create(): Promise<void> {
       name: name.value,
       description: description.value || undefined,
       systemId: systemId.value,
-      theater: theater.value,
     });
     await router.push({ name: 'campaign', params: { id: campaign.id } });
   } catch (err) {
@@ -167,10 +164,6 @@ function join(): void {
           </select>
         </label>
         <p v-if="chosen?.description" class="muted small">{{ L(chosen.description) }}</p>
-        <label class="check">
-          <input v-model="theater" type="checkbox" />
-          🎭 {{ t('game.theater.startWithTable') }}
-        </label>
         <button type="submit">{{ t('common.create') }}</button>
       </form>
     </section>
@@ -236,11 +229,3 @@ function join(): void {
     </section>
   </div>
 </template>
-
-<style scoped>
-.check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-</style>

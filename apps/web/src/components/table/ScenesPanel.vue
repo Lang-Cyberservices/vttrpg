@@ -26,7 +26,7 @@ const error = ref('');
 const busy = ref(false);
 
 // ---------- Nova cena ----------
-const newKind = ref<SceneKind>('map');
+const newKind = ref<SceneKind>('theater');
 const newName = ref('');
 const newGrid = ref(70);
 const newFile = ref<File | null>(null);
@@ -279,7 +279,7 @@ function removeScene(id: number): void {
             <input v-model="newKind" type="radio" name="scene-kind" :value="k" />
             <span>
               {{ k === 'theater' ? '🎭' : '🗺️' }} {{ t(`game.theater.kinds.${k}`) }}
-              <span class="muted small">— {{ t(`game.theater.kindHints.${k}`) }}</span>
+              <span class="muted small">- {{ t(`game.theater.kindHints.${k}`) }}</span>
             </span>
           </label>
         </fieldset>

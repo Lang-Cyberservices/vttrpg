@@ -666,11 +666,11 @@ export default {
     players: { online: 'online', offline: 'offline', you: 'você' },
     theater: {
       title: 'Mesa',
-      hint: 'Teatro da mente: sem grade nem medidas. Arraste cartões e imagens pela mesa à vontade.',
+      hint: 'Sem grade nem medidas. Arraste cartões e imagens pela mesa à vontade.',
       kind: 'Tipo de cena',
       kinds: { theater: 'Mesa', map: 'Mapa' },
       kindHints: {
-        theater: 'teatro da mente, sem grade',
+        theater: 'sem grade',
         map: 'mapa tático com grade',
       },
       background: 'Fundo da mesa',
@@ -702,7 +702,6 @@ export default {
       seated: 'Sentado à mesa com este (clique para levantar)',
       seatOf: 'Personagem à mesa',
       seatAuto: 'Automático (o primeiro dele)',
-      startWithTable: 'Começar com uma mesa (teatro da mente)',
     },
   },
   admin: {
